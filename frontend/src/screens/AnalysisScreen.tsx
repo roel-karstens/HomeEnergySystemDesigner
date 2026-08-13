@@ -1,14 +1,15 @@
 import { ChevronLeft, RotateCcw } from "lucide-react";
 import { AnalysisNotebook } from "../components/energyos/AnalysisNotebook";
-import type { AnalyzeResponse } from "../services/api";
+import type { AnalyzeRequest, AnalyzeResponse } from "../services/api";
 
 interface AnalysisScreenProps {
   onPrev: () => void;
   onRestart: () => void;
   analysisResult: AnalyzeResponse | null;
+  submittedRequest: AnalyzeRequest | null;
 }
 
-export function AnalysisScreen({ onPrev, onRestart, analysisResult }: AnalysisScreenProps) {
+export function AnalysisScreen({ onPrev, onRestart, analysisResult, submittedRequest }: AnalysisScreenProps) {
   return (
     <div className="h-screen w-full flex flex-col overflow-y-auto bg-[#F8FAFC]">
       {/* Back button */}
@@ -30,7 +31,7 @@ export function AnalysisScreen({ onPrev, onRestart, analysisResult }: AnalysisSc
 
       <div className="flex-1 px-4 py-6 sm:px-6 md:px-8">
         <div className="mx-auto w-full max-w-7xl">
-          <AnalysisNotebook analysisResult={analysisResult} />
+          <AnalysisNotebook analysisResult={analysisResult} submittedRequest={submittedRequest} />
         </div>
       </div>
     </div>

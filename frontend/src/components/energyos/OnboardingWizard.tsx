@@ -59,9 +59,19 @@ type ValidationState = {
 
 const steps: StepDefinition[] = [
   {
+    key: "goals",
+    label: "Objective",
+    eyebrow: "Step 1",
+    title: "What should this home optimize for?",
+    description: "Start with one simple decision. We tune every recommendation around this objective.",
+    helpTitle: "First decision",
+    helpBody: "Choosing the objective first narrows the solution space and makes the final recommendation easier to trust.",
+    usedBy: ["result headline", "ranking logic", "trade-off explanations"],
+  },
+  {
     key: "property",
     label: "Property",
-    eyebrow: "Step 1",
+    eyebrow: "Step 2",
     title: "Capture the fixed building context.",
     description: "These inputs anchor roof potential, heat demand assumptions and the baseline technical envelope.",
     helpTitle: "Why this matters",
@@ -71,7 +81,7 @@ const steps: StepDefinition[] = [
   {
     key: "usage",
     label: "Energy Usage",
-    eyebrow: "Step 2",
+    eyebrow: "Step 3",
     title: "Model how the household actually consumes energy.",
     description: "The timing of usage is as important as the total. Battery and EV value depend on it.",
     helpTitle: "What we derive",
@@ -81,7 +91,7 @@ const steps: StepDefinition[] = [
   {
     key: "systems",
     label: "Existing Systems",
-    eyebrow: "Step 3",
+    eyebrow: "Step 4",
     title: "Describe the systems already in place.",
     description: "Existing assets change the baseline and determine which recommendation paths remain relevant.",
     helpTitle: "System semantics",
@@ -91,22 +101,12 @@ const steps: StepDefinition[] = [
   {
     key: "freedom",
     label: "Optimization Freedom",
-    eyebrow: "Step 4",
+    eyebrow: "Step 5",
     title: "Define what the optimizer may and may not change.",
     description: "This follows the product rule exactly: only components marked optimize may vary.",
     helpTitle: "Optimizer rule",
     helpBody: "Every component is either fixed, optimize or excluded. The engine must stay within those explicit locks.",
     usedBy: ["scenario generation", "constraint handling", "feasibility filtering"],
-  },
-  {
-    key: "goals",
-    label: "Goals & Financials",
-    eyebrow: "Step 5",
-    title: "Choose the objective and financial context.",
-    description: "The best system for savings is not always the best system for independence or payback.",
-    helpTitle: "Decision mode",
-    helpBody: "Objective and tariff context determine how the optimizer scores otherwise valid configurations.",
-    usedBy: ["economic optimisation", "ranking", "explainability"],
   },
   {
     key: "validation",
@@ -371,6 +371,11 @@ function renderStep(
     case "goals":
       return (
         <div className="grid gap-6">
+          <div className="rounded-2xl border border-[rgba(5,150,105,0.24)] bg-[linear-gradient(130deg,rgba(5,150,105,0.1)_0%,rgba(248,250,252,0.9)_45%,rgba(15,23,42,0.03)_100%)] p-5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#0F172A]">Start here</p>
+            <p className="mt-2 text-[22px] font-semibold tracking-[-0.03em] text-[#0F172A]">What matters most for this home?</p>
+            <p className="mt-2 text-[14px] leading-6 text-[#475569]">Pick one objective now. Everything else in the flow adapts around this choice.</p>
+          </div>
           <div className="grid gap-3 lg:grid-cols-3">
             {([
               ["financial", "Lowest total cost"],

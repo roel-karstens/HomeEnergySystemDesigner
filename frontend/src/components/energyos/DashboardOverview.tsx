@@ -1,4 +1,4 @@
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChevronLeft } from "lucide-react";
 import { EliteButton } from "../ui/EliteButton";
 import { PremiumCard } from "../ui/PremiumCard";
@@ -26,7 +26,7 @@ export function DashboardOverview({
 }: DashboardOverviewProps) {
   const canOpenAnalysis = analysisResult !== null;
   const reasons = (analysisResult?.reasons ?? []).map(normalizeReason);
-  const headline = buildHeadline(analysisResult);
+  const goalKpi = buildGoalKpi(analysisResult);
   const bars = buildBalanceBars(analysisResult);
   const dayProfile = buildDayProfile(analysisResult);
 
@@ -114,10 +114,11 @@ export function DashboardOverview({
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8]">Recommended package</p>
                     <h3 className="mt-3 max-w-[30ch] text-balance text-[32px] font-semibold leading-tight tracking-[-0.03em] text-[#0F172A] sm:text-[40px]">
-                      {headline}
+                      {goalKpi.value}
                     </h3>
-                    <p className="mt-5 max-w-[60ch] text-[15px] leading-8 text-[#64748B]">
-                      This summary is generated from API values and formatted for readability. Unsupported financial lifecycle outputs remain explicitly unavailable.
+                    <p className="mt-3 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8]">{goalKpi.label}</p>
+                    <p className="mt-4 max-w-[60ch] text-[15px] leading-8 text-[#64748B]">
+                      {goalKpi.context}
                     </p>
                     <div className="mt-6 grid gap-3 sm:grid-cols-3">
                       <SummaryMetric label="Self-sufficiency" value={formatPercent(analysisResult.self_sufficiency_ratio)} detail="share covered without grid import" />
@@ -145,47 +146,175 @@ export function DashboardOverview({
                 </div>
               </PremiumCard>
 
-              <PremiumCard title="Energy balance snapshot" subtitle="Quick visual split of annual demand and supply">
+              <PremiumCard title="Energy balance snapshot" subtitle="Side-by-side annual components (kWh)">
                 <div className="chart-canvas-enter h-[260px] sm:h-[320px]">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={bars}>
+                    <BarChart data={bars} layout="vertical" margin={{ top: 10, right: 52, left: 8, bottom: 8 }}>
                       <defs>
-                        <linearGradient id="balanceBar" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#10B981" stopOpacity={0.95} />
-                          <stop offset="100%" stopColor="#059669" stopOpacity={0.72} />
+                        <filter id="balanceBarGlow" x="-20%" y="-20%" width="160%" height="160%">
+                          <feGaussianBlur stdDeviation="2.6" result="blurred" />
+                          <feColorMatrix
+                            in="blurred"
+                            type="matrix"
+                            values="0 0 0 0 0.063 0 0 0 0 0.725 0 0 0 0 0.506 0 0 0 0.35 0"
+                          />
+                        </filter>
+                        <linearGradient id="balanceSupply" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#10B981" stopOpacity={0.96} />
+                          <stop offset="100%" stopColor="#059669" stopOpacity={0.84} />
+                        </linearGradient>
+                        <linearGradient id="balanceDemand" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#475569" stopOpacity={0.88} />
+                          <stop offset="100%" stopColor="#1E293B" stopOpacity={0.76} />
+                        </linearGradient>
+                        <linearGradient id="balanceGrid" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#14B8A6" stopOpacity={0.92} />
+                          <stop offset="100%" stopColor="#0F766E" stopOpacity={0.82} />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid vertical={false} stroke={chartTheme.grid} strokeDasharray="4 4" />
-                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: chartTheme.tick }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fontSize: 11, fill: chartTheme.tick }} axisLine={false} tickLine={false} width={58} />
-                      <Tooltip contentStyle={chartTheme.tooltip} />
-                      <Bar dataKey="value" radius={[6, 6, 0, 0]} fill="url(#balanceBar)" />
+                      <CartesianGrid horizontal={false} stroke={chartTheme.grid} strokeDasharray="3 8" />
+                      <XAxis
+                        type="number"
+                        tick={{ fontSize: 10, fill: chartTheme.tick }}
+                        axisLine={false}
+                        tickLine={false}
+                        tickFormatter={(value) => formatCompactKwh(Number(value))}
+                      />
+                      <YAxis
+                        type="category"
+                        dataKey="label"
+                        tick={{ fontSize: 11, fill: chartTheme.tick }}
+                        axisLine={false}
+                        tickLine={false}
+                        width={88}
+                      />
+                      <Tooltip
+                        contentStyle={chartTheme.tooltip}
+                        cursor={{ fill: "rgba(148,163,184,0.08)" }}
+                        formatter={(value) => [`${Math.round(Number(value)).toLocaleString("en-US")} kWh`, "Annual energy"]}
+                      />
+                      <Bar
+                        dataKey="value"
+                        radius={[999, 999, 999, 999]}
+                        barSize={14}
+                        filter="url(#balanceBarGlow)"
+                        background={{ fill: "rgba(148,163,184,0.14)", radius: 999 }}
+                      >
+                        {bars.map((entry) => (
+                          <Cell
+                            key={entry.label}
+                            fill={
+                              entry.kind === "supply"
+                                ? "url(#balanceSupply)"
+                                : entry.kind === "grid"
+                                  ? "url(#balanceGrid)"
+                                  : "url(#balanceDemand)"
+                            }
+                          />
+                        ))}
+                        <LabelList
+                          dataKey="value"
+                          position="right"
+                          offset={8}
+                          formatter={(value: number) => formatCompactKwh(value)}
+                          className="font-mono-num"
+                          fill="#0F172A"
+                        />
+                      </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </PremiumCard>
 
-              <PremiumCard title="24-hour operating profile" subtitle="Typical day curve inferred from annual balance">
+              <PremiumCard title="24-hour operating profile" subtitle="Model-derived dispatch estimate from annual API totals (solar, demand, battery, grid)">
                 <div className="chart-canvas-enter h-[280px] sm:h-[340px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={dayProfile}>
                       <defs>
+                        <filter id="solarAreaGlow" x="-20%" y="-20%" width="140%" height="140%">
+                          <feGaussianBlur stdDeviation="3.2" result="blurred" />
+                          <feColorMatrix
+                            in="blurred"
+                            type="matrix"
+                            values="0 0 0 0 0.063 0 0 0 0 0.725 0 0 0 0 0.506 0 0 0 0.45 0"
+                            result="emeraldGlow"
+                          />
+                          <feMerge>
+                            <feMergeNode in="emeraldGlow" />
+                            <feMergeNode in="SourceGraphic" />
+                          </feMerge>
+                        </filter>
+                        <filter id="loadAreaGlow" x="-20%" y="-20%" width="140%" height="140%">
+                          <feGaussianBlur stdDeviation="2.8" result="blurred" />
+                          <feColorMatrix
+                            in="blurred"
+                            type="matrix"
+                            values="0 0 0 0 0.118 0 0 0 0 0.161 0 0 0 0 0.231 0 0 0 0.28 0"
+                            result="slateGlow"
+                          />
+                          <feMerge>
+                            <feMergeNode in="slateGlow" />
+                            <feMergeNode in="SourceGraphic" />
+                          </feMerge>
+                        </filter>
+                        <filter id="gridLineGlow" x="-20%" y="-20%" width="140%" height="140%">
+                          <feGaussianBlur stdDeviation="1.8" result="blurred" />
+                          <feMerge>
+                            <feMergeNode in="blurred" />
+                            <feMergeNode in="SourceGraphic" />
+                          </feMerge>
+                        </filter>
                         <linearGradient id="daySolar" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#10B981" stopOpacity={0.45} />
-                          <stop offset="100%" stopColor="#10B981" stopOpacity={0.04} />
+                          <stop offset="0%" stopColor="#10B981" stopOpacity={0.62} />
+                          <stop offset="42%" stopColor="#10B981" stopOpacity={0.24} />
+                          <stop offset="100%" stopColor="#10B981" stopOpacity={0.03} />
                         </linearGradient>
-                        <linearGradient id="dayLoad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#0F172A" stopOpacity={0.2} />
-                          <stop offset="100%" stopColor="#0F172A" stopOpacity={0.05} />
+                        <linearGradient id="dayHousehold" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#38BDF8" stopOpacity={0.28} />
+                          <stop offset="100%" stopColor="#38BDF8" stopOpacity={0.03} />
+                        </linearGradient>
+                        <linearGradient id="dayHeatPump" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#6366F1" stopOpacity={0.24} />
+                          <stop offset="100%" stopColor="#6366F1" stopOpacity={0.03} />
+                        </linearGradient>
+                        <linearGradient id="dayEv" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.22} />
+                          <stop offset="100%" stopColor="#8B5CF6" stopOpacity={0.03} />
                         </linearGradient>
                       </defs>
                       <CartesianGrid vertical={false} stroke={chartTheme.grid} strokeDasharray="4 4" />
                       <XAxis dataKey="hour" tick={{ fontSize: 10, fill: chartTheme.tick }} axisLine={false} tickLine={false} />
                       <YAxis tick={{ fontSize: 10, fill: chartTheme.tick }} axisLine={false} tickLine={false} width={40} />
                       <Tooltip contentStyle={chartTheme.tooltip} />
-                      <Area type="monotone" dataKey="solar" stroke={chartTheme.palette.emerald} fill="url(#daySolar)" strokeWidth={chartTheme.stroke.primary} />
-                      <Area type="monotone" dataKey="load" stroke={chartTheme.palette.slateDeep} fill="url(#dayLoad)" strokeWidth={chartTheme.stroke.primary} />
-                      <Line type="monotone" dataKey="grid" stroke={chartTheme.palette.slateMid} strokeDasharray="5 5" strokeWidth={chartTheme.stroke.secondary} dot={false} />
+                      <Area
+                        type="monotone"
+                        dataKey="solar"
+                        stroke={chartTheme.palette.emerald}
+                        fill="url(#daySolar)"
+                        strokeWidth={chartTheme.stroke.primary}
+                        filter="url(#solarAreaGlow)"
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="household"
+                        stroke={chartTheme.palette.sky}
+                        fill="url(#dayHousehold)"
+                        strokeWidth={1.8}
+                        filter="url(#loadAreaGlow)"
+                      />
+                      <Area type="monotone" dataKey="heatPump" stroke={chartTheme.palette.indigo} fill="url(#dayHeatPump)" strokeWidth={1.7} />
+                      <Area type="monotone" dataKey="ev" stroke={chartTheme.palette.violet} fill="url(#dayEv)" strokeWidth={1.7} />
+                      <Line type="monotone" dataKey="batteryDischarge" stroke={chartTheme.palette.cyan} strokeWidth={2} dot={false} />
+                      <Line type="monotone" dataKey="batteryCharge" stroke={chartTheme.palette.cyan} strokeDasharray="4 4" strokeWidth={1.8} dot={false} />
+                      <Line
+                        type="monotone"
+                        dataKey="grid"
+                        stroke={chartTheme.palette.slateMid}
+                        strokeDasharray="6 5"
+                        strokeWidth={chartTheme.stroke.secondary}
+                        dot={false}
+                        filter="url(#gridLineGlow)"
+                      />
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
@@ -245,14 +374,38 @@ function SummaryMetric({ label, value, detail }: { label: string; value: string;
   );
 }
 
-function buildHeadline(result: AnalyzeResponse | null): string {
+function buildGoalKpi(result: AnalyzeResponse | null): { value: string; label: string; context: string } {
   if (!result) {
-    return "Recommendation not available yet";
+    return {
+      value: "Recommendation pending",
+      label: "Waiting for objective output",
+      context: "Run the analysis to generate the objective-linked recommendation.",
+    };
   }
-  const selfSufficiency = formatPercent(result.self_sufficiency_ratio);
-  const pv = formatKwh(result.annual_pv_kwh);
-  const grid = formatKwh(result.annual_grid_import_kwh);
-  return `Target ${selfSufficiency} self-sufficiency with ${pv} annual PV and ${grid} grid import.`;
+
+  const objective = result.system_particulars?.optimization_objective ?? "balanced";
+
+  if (objective === "independence") {
+    return {
+      value: formatPercent(result.self_sufficiency_ratio),
+      label: "self-sufficiency for independence objective",
+      context: "This recommendation prioritizes reducing grid reliance while maintaining technical feasibility.",
+    };
+  }
+
+  if (objective === "financial") {
+    return {
+      value: formatEur(result.annual_cost_eur_for_heat_pump),
+      label: "estimated annual heat-pump electricity cost",
+      context: "This recommendation prioritizes annual operating cost reduction with current tariff assumptions.",
+    };
+  }
+
+  return {
+    value: formatPercent(result.self_sufficiency_ratio),
+    label: "self-sufficiency under balanced objective",
+    context: "This recommendation balances cost, autonomy, and system practicality for year-round operation.",
+  };
 }
 
 function normalizeReason(reason: string): string {
@@ -264,44 +417,95 @@ function normalizeReason(reason: string): string {
   return normalized;
 }
 
-function buildBalanceBars(result: AnalyzeResponse | null): Array<{ label: string; value: number }> {
+function buildBalanceBars(result: AnalyzeResponse | null): Array<{ label: string; value: number; kind: "supply" | "demand" | "grid" }> {
   if (!result) {
     return [];
   }
 
   return [
-    { label: "PV", value: Math.round(result.annual_pv_kwh) },
-    { label: "Household", value: Math.round(result.annual_household_kwh) },
-    { label: "Heat pump", value: Math.round(result.annual_heat_pump_kwh) },
-    { label: "EV", value: Math.round(result.annual_ev_kwh) },
-    { label: "Grid import", value: Math.round(result.annual_grid_import_kwh) },
+    { label: "PV", value: Math.round(result.annual_pv_kwh), kind: "supply" },
+    { label: "Battery", value: Math.round(result.annual_battery_shifted_kwh), kind: "supply" },
+    { label: "Household", value: Math.round(result.annual_household_kwh), kind: "demand" },
+    { label: "Heat pump", value: Math.round(result.annual_heat_pump_kwh), kind: "demand" },
+    { label: "EV", value: Math.round(result.annual_ev_kwh), kind: "demand" },
+    { label: "Grid", value: Math.round(result.annual_grid_import_kwh), kind: "grid" },
   ];
 }
 
-function buildDayProfile(result: AnalyzeResponse | null): Array<{ hour: string; solar: number; load: number; grid: number }> {
+function formatCompactKwh(value: number): string {
+  if (value >= 1000) {
+    return `${Math.round(value / 1000)}k`;
+  }
+  return `${Math.round(value).toLocaleString("en-US")}`;
+}
+
+function buildDayProfile(result: AnalyzeResponse | null): Array<{
+  hour: string;
+  solar: number;
+  household: number;
+  heatPump: number;
+  ev: number;
+  batteryDischarge: number;
+  batteryCharge: number;
+  grid: number;
+}> {
   if (!result) {
     return [];
   }
 
+  if (result.dispatch_day_profile && result.dispatch_day_profile.length === 24) {
+    return result.dispatch_day_profile.map((point) => ({
+      hour: `${String(point.hour).padStart(2, "0")}:00`,
+      solar: Number(point.pv_kwh.toFixed(1)),
+      household: Number(point.household_kwh.toFixed(1)),
+      heatPump: Number(point.heat_pump_kwh.toFixed(1)),
+      ev: Number(point.ev_kwh.toFixed(1)),
+      batteryDischarge: Number(point.battery_discharge_kwh.toFixed(1)),
+      batteryCharge: Number(point.battery_charge_kwh.toFixed(1)),
+      grid: Number(point.grid_import_kwh.toFixed(1)),
+    }));
+  }
+
   const solarAnnual = Math.max(0, result.annual_pv_kwh);
-  const demandAnnual = Math.max(0, result.annual_total_demand_kwh);
+  const householdAnnual = Math.max(0, result.annual_household_kwh);
+  const heatPumpAnnual = Math.max(0, result.annual_heat_pump_kwh);
+  const evAnnual = Math.max(0, result.annual_ev_kwh);
+  const batteryAnnual = Math.max(0, result.annual_battery_shifted_kwh);
   const solarDaily = solarAnnual / 365;
-  const demandDaily = demandAnnual / 365;
+  const householdDaily = householdAnnual / 365;
+  const heatPumpDaily = heatPumpAnnual / 365;
+  const evDaily = evAnnual / 365;
+  const batteryDaily = batteryAnnual / 365;
 
   const hours = Array.from({ length: 24 }, (_, hour) => {
     const solarShape = Math.max(0, Math.sin(((hour - 6) / 12) * Math.PI));
-    const eveningPeak = hour >= 17 && hour <= 22 ? 1.35 : 1;
-    const morningPeak = hour >= 6 && hour <= 8 ? 1.18 : 1;
-    const baseLoadShape = (0.7 + (morningPeak - 1) + (eveningPeak - 1)) / 0.7;
-    const loadShare = 1 / 24;
-    const solar = Number((solarDaily * solarShape * 0.17).toFixed(2));
-    const load = Number((demandDaily * loadShare * baseLoadShape).toFixed(2));
-    const grid = Number(Math.max(0, load - solar).toFixed(2));
+    const eveningPeak = hour >= 17 && hour <= 22 ? 1.22 : 1;
+    const morningPeak = hour >= 6 && hour <= 8 ? 1.14 : 1;
+    const hpPeak = hour >= 5 && hour <= 8 ? 1.32 : hour >= 18 && hour <= 22 ? 1.18 : 0.92;
+    const evPeak = hour >= 19 && hour <= 23 ? 2.0 : 0.42;
+    const baseLoadShape = (0.75 + (morningPeak - 1) + (eveningPeak - 1)) / 0.75;
+    const batteryChargeShape = hour >= 10 && hour <= 15 ? 1 : 0;
+    const batteryDischargeShape = hour >= 18 && hour <= 23 ? 1 : 0;
+
+    const solar = Number((solarDaily * solarShape * 0.17).toFixed(1));
+    const household = Number(((householdDaily / 24) * baseLoadShape).toFixed(1));
+    const heatPump = Number(((heatPumpDaily / 24) * hpPeak).toFixed(1));
+    const ev = Number(((evDaily / 24) * evPeak).toFixed(1));
+
+    const batteryCharge = Number((batteryDaily * batteryChargeShape * 0.085).toFixed(1));
+    const batteryDischarge = Number((batteryDaily * batteryDischargeShape * 0.078).toFixed(1));
+
+    const totalLoad = household + heatPump + ev + batteryCharge;
+    const grid = Number(Math.max(0, totalLoad - solar - batteryDischarge).toFixed(1));
 
     return {
       hour: `${String(hour).padStart(2, "0")}:00`,
       solar,
-      load,
+      household,
+      heatPump,
+      ev,
+      batteryDischarge,
+      batteryCharge,
       grid,
     };
   });
@@ -313,26 +517,26 @@ function formatKwh(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "-";
   }
-  return `${Math.round(value).toLocaleString()} kWh`;
+  return `${Math.round(value).toLocaleString("en-US")} kWh`;
 }
 
 function formatPercent(ratio: number | null | undefined): string {
   if (ratio === null || ratio === undefined || Number.isNaN(ratio)) {
     return "-";
   }
-  return `${Math.round(ratio * 100)}%`;
+  return `${Math.round(ratio * 100).toLocaleString("en-US")}%`;
 }
 
 function formatKg(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "-";
   }
-  return `${Math.round(value).toLocaleString()} kg`;
+  return `${Math.round(value).toLocaleString("en-US")} kg`;
 }
 
 function formatEur(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "-";
   }
-  return `EUR ${Math.round(value).toLocaleString()}`;
+  return `EUR ${Math.round(value).toLocaleString("en-US")}`;
 }

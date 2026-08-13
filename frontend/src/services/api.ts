@@ -13,7 +13,12 @@ export type AnalyzeRequest = {
     annual_km: number;
   };
   solar: { status: "fixed" | "optimize" | "excluded"; panel_count: number; panel_power_wp: number };
-  heat_pump: { status: "fixed" | "optimize" | "excluded"; annual_heat_demand_kwh: number; seasonal_cop: number };
+  heat_pump: {
+    status: "fixed" | "optimize" | "excluded";
+    annual_heat_demand_kwh: number;
+    seasonal_cop: number;
+    system_type: string;
+  };
   ev: {
     status: "fixed" | "optimize" | "excluded";
     annual_km: number;
@@ -44,6 +49,42 @@ export type AnalyzeResponse = {
   estimated_grid_co2_kg: number;
   annual_grid_kwh_for_heat_pump: number;
   annual_cost_eur_for_heat_pump: number;
+  monthly_breakdown: Array<{
+    month: string;
+    pv_kwh: number;
+    battery_discharge_kwh: number;
+    household_kwh: number;
+    heat_pump_kwh: number;
+    ev_kwh: number;
+    total_demand_kwh: number;
+    grid_import_kwh: number;
+  }>;
+  dispatch_day_profile: Array<{
+    hour: number;
+    pv_kwh: number;
+    battery_charge_kwh: number;
+    battery_discharge_kwh: number;
+    household_kwh: number;
+    heat_pump_kwh: number;
+    ev_kwh: number;
+    total_demand_kwh: number;
+    grid_import_kwh: number;
+  }>;
+  system_particulars: {
+    panel_count: number;
+    panel_power_wp: number;
+    pv_capacity_kwp: number;
+    heat_pump_status: "fixed" | "optimize" | "excluded";
+    heat_pump_system_type: string;
+    heat_pump_seasonal_cop: number;
+    ev_status: "fixed" | "optimize" | "excluded";
+    ev_annual_km: number;
+    ev_charging_strategy: "normal" | "smart" | "v2g";
+    battery_status: "fixed" | "optimize" | "excluded";
+    battery_capacity_kwh: number;
+    battery_roundtrip_efficiency: number;
+    optimization_objective: "financial" | "independence" | "balanced";
+  };
 };
 
 export type ValidationIssue = {
@@ -100,7 +141,7 @@ export type ExplainabilityResponse = {
   confidence_note: string;
 };
 
-const API_BASE = import.meta.env.VITE_API_BASE ?? `http://${window.location.hostname}:8000/api/v1`;
+const API_BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:8000/api/v1";
 
 export async function analyze(payload: AnalyzeRequest, signal?: AbortSignal): Promise<AnalyzeResponse> {
   const response = await fetch(`${API_BASE}/analyze`, {

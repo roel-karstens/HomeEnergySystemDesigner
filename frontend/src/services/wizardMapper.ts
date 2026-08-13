@@ -57,6 +57,7 @@ function parseBudgetBand(band: string): number {
  */
 export function mapWizardToRequest(state: WizardState): AnalyzeRequest {
   const annualKm = state.evFreedom !== "excluded" ? state.evDistance : 0;
+  const heatPumpSystemType = state.heatingProfile.toLowerCase().replace(/\s+/g, "-");
 
   return {
     home: {
@@ -81,6 +82,7 @@ export function mapWizardToRequest(state: WizardState): AnalyzeRequest {
       status: state.heatPumpFreedom,
       annual_heat_demand_kwh: 10000, // not collected — use backend default
       seasonal_cop: 4.0,
+      system_type: heatPumpSystemType,
     },
     ev: {
       status: state.evFreedom,

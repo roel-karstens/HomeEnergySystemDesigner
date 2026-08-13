@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronRight, Home } from "lucide-react";
 import { initialState, WizardState } from "./components/energyos/OnboardingWizard";
-import { analyze, type AnalyzeResponse } from "./services/api";
+import { analyze, type AnalyzeRequest, type AnalyzeResponse } from "./services/api";
 import { mapWizardToRequest } from "./services/wizardMapper";
 
 const LandingScreen = lazy(() => import("./screens/LandingScreen").then((module) => ({ default: module.LandingScreen })));
@@ -19,6 +19,7 @@ export function App() {
   const [currentScreen, setCurrentScreen] = useState<ScreenId>("landing");
   const [wizardState, setWizardState] = useState<WizardState>(initialState);
   const [analysisResult, setAnalysisResult] = useState<AnalyzeResponse | null>(null);
+  const [submittedRequest, setSubmittedRequest] = useState<AnalyzeRequest | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const analyzeControllerRef = useRef<AbortController | null>(null);
@@ -48,6 +49,7 @@ export function App() {
 
     try {
       const payload = mapWizardToRequest(wizardState);
+      setSubmittedRequest(payload);
       const result = await analyze(payload, controller.signal);
       setAnalysisResult(result);
       goToScreen("results");
@@ -115,6 +117,7 @@ export function App() {
   const handleRestart = () => {
     setWizardState(initialState);
     setAnalysisResult(null);
+    setSubmittedRequest(null);
     setAnalysisError(null);
     setIsAnalyzing(false);
     goToScreen("input");
@@ -152,7 +155,14 @@ export function App() {
                 analysisError={analysisError}
               />
             )}
-            {currentScreen === "analysis" && <AnalysisScreen onPrev={handlePrev} onRestart={handleRestart} analysisResult={analysisResult} />}
+            {currentScreen === "analysis" && (
+              <AnalysisScreen
+                onPrev={handlePrev}
+                onRestart={handleRestart}
+                analysisResult={analysisResult}
+                submittedRequest={submittedRequest}
+              />
+            )}
           </motion.div>
         </AnimatePresence>
       </Suspense>
