@@ -1,107 +1,35 @@
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { ChevronLeft, FileText, Share2 } from "lucide-react";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { ChevronLeft } from "lucide-react";
 import { EliteButton } from "../ui/EliteButton";
 import { PremiumCard } from "../ui/PremiumCard";
+import type { AnalyzeResponse } from "../../services/api";
+import { chartTheme } from "./chartTheme";
 
 interface DashboardOverviewProps {
   onOpenAnalysis: () => void;
   onBack?: () => void;
+  onRetry: () => void;
+  onRestart: () => void;
+  isAnalyzing: boolean;
+  analysisResult: AnalyzeResponse | null;
+  analysisError: string | null;
 }
 
-type Kpi = {
-  label: string;
-  value: string;
-  context: string;
-};
+export function DashboardOverview({
+  onOpenAnalysis,
+  onBack,
+  onRetry,
+  onRestart,
+  isAnalyzing,
+  analysisResult,
+  analysisError,
+}: DashboardOverviewProps) {
+  const canOpenAnalysis = analysisResult !== null;
+  const reasons = (analysisResult?.reasons ?? []).map(normalizeReason);
+  const headline = buildHeadline(analysisResult);
+  const bars = buildBalanceBars(analysisResult);
+  const dayProfile = buildDayProfile(analysisResult);
 
-type SystemCard = {
-  label: string;
-  value: string;
-  detail: string;
-};
-
-const headlineKpis: Kpi[] = [
-  { label: "Annual savings", value: "EUR 1,246", context: "versus current setup" },
-  { label: "Total investment", value: "EUR 12,480", context: "after incentives" },
-  { label: "Payback period", value: "5.6 years", context: "balanced objective" },
-  { label: "Self-consumption", value: "68%", context: "with battery optimisation" },
-];
-
-const systemCards: SystemCard[] = [
-  { label: "Solar", value: "6.4 kWp", detail: "16 panels, south-west roof" },
-  { label: "Battery", value: "5 kWh", detail: "LFP storage sized for evening load-shift" },
-  { label: "Heat pump", value: "Hybrid", detail: "retains resilience while lowering peak grid demand" },
-  { label: "EV charging", value: "11 kW smart", detail: "solar-first daytime charging logic" },
-];
-
-const annualBalance = [
-  { month: "Jan", solar: 180, load: 310, battery: 48 },
-  { month: "Feb", solar: 240, load: 292, battery: 52 },
-  { month: "Mar", solar: 372, load: 260, battery: 64 },
-  { month: "Apr", solar: 492, load: 214, battery: 78 },
-  { month: "May", solar: 566, load: 205, battery: 82 },
-  { month: "Jun", solar: 610, load: 194, battery: 88 },
-  { month: "Jul", solar: 588, load: 201, battery: 85 },
-  { month: "Aug", solar: 534, load: 209, battery: 80 },
-  { month: "Sep", solar: 402, load: 236, battery: 69 },
-  { month: "Oct", solar: 284, load: 272, battery: 57 },
-  { month: "Nov", solar: 194, load: 301, battery: 49 },
-  { month: "Dec", solar: 152, load: 326, battery: 44 },
-];
-
-const cashFlow = [
-  { year: "0", cumulative: -12480 },
-  { year: "5", cumulative: -6200 },
-  { year: "10", cumulative: 450 },
-  { year: "15", cumulative: 8120 },
-  { year: "20", cumulative: 18940 },
-];
-
-const energyFlows = [
-  { label: "Self-consumption", value: 42, color: "#0EA5E9" },
-  { label: "Battery dispatch", value: 18, color: "#8B5CF6" },
-  { label: "Grid import", value: 24, color: "#475569" },
-  { label: "Grid export", value: 16, color: "#10B981" },
-];
-
-const recommendationReasons = [
-  "Battery optimisation clears the midday export surplus without oversizing storage.",
-  "Hybrid heat pump keeps winter demand controllable while reducing annual gas exposure.",
-  "Smart EV charging absorbs excess production during the lowest-cost charging window.",
-];
-
-const validationNotes = {
-  blocking: "0 blockers",
-  warnings: [
-    "Envelope still uses label-based approximation.",
-    "Tariff model assumes a flat export reimbursement.",
-  ],
-  assumptions: [
-    "Weather year uses a standardised reference profile.",
-    "EV weekday charging availability is assumed at home during midday twice a week.",
-  ],
-};
-
-const scenarioSummary = [
-  { name: "Savings-first", metric: "EUR 1,380/yr", tradeoff: "higher battery utilisation" },
-  { name: "Balanced", metric: "5.6 yrs", tradeoff: "best payback / comfort ratio" },
-  { name: "Independence", metric: "72% autonomy", tradeoff: "higher capex" },
-];
-
-export function DashboardOverview({ onOpenAnalysis, onBack }: DashboardOverviewProps) {
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
       <header className="sticky top-0 z-30 border-b border-white/8 bg-[linear-gradient(180deg,#3F3F46_0%,#18181B_100%)] px-5 py-5 text-white shadow-[0_18px_32px_-24px_rgba(15,23,42,0.6)] sm:px-8 lg:px-12">
@@ -117,234 +45,193 @@ export function DashboardOverview({ onOpenAnalysis, onBack }: DashboardOverviewP
             </button>
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-white/55">
-              Recommendation ready
-            </p>
-            <h2 className="mt-2 text-[24px] font-semibold tracking-[-0.03em] text-white sm:text-[30px]">
-              Balanced whole-home recommendation
-            </h2>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-white/55">Recommendation ready</p>
+            <h2 className="mt-2 text-[24px] font-semibold tracking-[-0.03em] text-white sm:text-[30px]">Energy system recommendation</h2>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusChip label="Inputs validated" />
-            <StatusChip label="2 assumptions" />
-            <StatusChip label="24 scenarios tested" />
-          </div>
+          <span className="rounded-full border border-white/14 bg-white/8 px-3 py-1.5 text-[11px] uppercase tracking-[0.08em] text-white/74">
+            {canOpenAnalysis ? "Analysis available" : "Awaiting analysis"}
+          </span>
           <div className="flex items-center gap-2">
-            <GhostAction icon={<Share2 className="h-4 w-4" />} label="Share" />
-            <GhostAction icon={<FileText className="h-4 w-4" />} label="Report" />
-            <EliteButton onClick={onOpenAnalysis}>Open advanced analysis</EliteButton>
+            <EliteButton onClick={onOpenAnalysis} disabled={!canOpenAnalysis}>
+              Open advanced analysis
+            </EliteButton>
           </div>
         </div>
       </header>
 
       <main className="px-5 py-8 sm:px-8 lg:px-12 lg:py-10">
-        <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
-          <PremiumCard className="reveal" style={{ animationDelay: "0ms" }}>
-            <div className="grid gap-8 xl:grid-cols-[minmax(0,1.15fr)_0.85fr]">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8]">
-                  Recommended package
-                </p>
-                <h3 className="mt-3 max-w-[18ch] text-balance text-[32px] font-semibold leading-tight tracking-[-0.03em] text-[#0F172A] sm:text-[40px]">
-                  Add a modest battery, keep the hybrid heat pump, and coordinate charging around solar.
-                </h3>
-                <p className="mt-5 max-w-[60ch] text-[15px] leading-8 text-[#64748B]">
-                  This configuration wins because it captures midday surplus, reduces peak import costs and avoids overspending on hardware that would sit idle through much of the year.
-                </p>
-                <div className="mt-6 grid gap-3 sm:grid-cols-3">
-                  <SummaryMetric label="Model completeness" value="High" detail="all core inputs present" />
-                  <SummaryMetric label="Constraint mode" value="Controlled" detail="optimizer respected explicit locks" />
-                  <SummaryMetric label="Decision objective" value="Balanced" detail="cost, autonomy and comfort weighted" />
-                </div>
-              </div>
-
-              <div className="grid gap-3">
-                {recommendationReasons.map((reason) => (
-                  <div
-                    key={reason}
-                    className="rounded-2xl border border-[rgba(148,163,184,0.18)] bg-[#F8FAFC] px-4 py-4 text-[14px] leading-7 text-[#0F172A]"
-                  >
-                    {reason}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </PremiumCard>
-
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-            {headlineKpis.map((kpi, index) => (
-              <PremiumCard key={kpi.label} as="article" className="reveal" style={{ animationDelay: `${70 + index * 40}ms` }}>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8]">{kpi.label}</p>
-                <p className="font-mono-num mt-4 text-[28px] font-semibold tracking-[-0.03em] text-[#0F172A]">{kpi.value}</p>
-                <p className="mt-3 text-[13px] leading-6 text-[#64748B]">{kpi.context}</p>
-              </PremiumCard>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-4">
-            {systemCards.map((item, index) => (
-              <PremiumCard key={item.label} className="reveal" style={{ animationDelay: `${210 + index * 40}ms` }}>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8]">{item.label}</p>
-                <p className="font-mono-num mt-4 text-[24px] font-semibold tracking-[-0.03em] text-[#0F172A]">{item.value}</p>
-                <p className="mt-3 text-[13px] leading-6 text-[#64748B]">{item.detail}</p>
-              </PremiumCard>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.2fr)_0.8fr]">
-            <PremiumCard
-              title="Monthly energy balance"
-              subtitle="Solar, household load and battery contribution"
-              className="reveal"
-              style={{ animationDelay: "330ms" }}
-            >
-              <div className="h-[280px] sm:h-[340px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={annualBalance}>
-                    <defs>
-                      <linearGradient id="solarFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#10B981" stopOpacity={0.42} />
-                        <stop offset="100%" stopColor="#10B981" stopOpacity={0.06} />
-                      </linearGradient>
-                      <linearGradient id="batteryFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.36} />
-                        <stop offset="100%" stopColor="#8B5CF6" stopOpacity={0.05} />
-                      </linearGradient>
-                      <linearGradient id="loadBarFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#0EA5E9" stopOpacity={0.72} />
-                        <stop offset="100%" stopColor="#0EA5E9" stopOpacity={0.28} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid vertical={false} stroke="rgba(148,163,184,0.18)" strokeDasharray="4 4" />
-                    <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#94A3B8" }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fontSize: 10, fill: "#94A3B8" }} axisLine={false} tickLine={false} width={34} />
-                    <Tooltip contentStyle={{ background: "rgba(255,255,255,0.96)", border: "1px solid rgba(148,163,184,0.18)", borderRadius: 14, fontSize: 12 }} />
-                    <Area type="monotone" dataKey="solar" stroke="#059669" fill="url(#solarFill)" strokeWidth={2.2} />
-                    <Area type="monotone" dataKey="battery" stroke="#7C3AED" fill="url(#batteryFill)" strokeWidth={2.1} />
-                    <Bar dataKey="load" fill="url(#loadBarFill)" radius={[4, 4, 0, 0]} barSize={12} />
-                  </AreaChart>
-                </ResponsiveContainer>
+        <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5 stagger-enter">
+          {analysisError && (
+            <PremiumCard title="Analysis error" subtitle="The backend analysis request failed.">
+              <p className="text-[14px] leading-7 text-[#0F172A]">{analysisError}</p>
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  disabled={isAnalyzing}
+                  className="inline-flex items-center justify-center rounded-xl bg-[#059669] px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#10B981] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isAnalyzing ? "Retrying..." : "Retry analysis"}
+                </button>
+                <button
+                  type="button"
+                  onClick={onRestart}
+                  className="inline-flex items-center justify-center rounded-xl border border-[rgba(148,163,184,0.3)] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#0F172A] transition-colors hover:bg-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] focus-visible:ring-offset-2"
+                >
+                  Start new analysis
+                </button>
               </div>
             </PremiumCard>
+          )}
 
-            <PremiumCard title="Energy routing" subtitle="Annual flow split" className="reveal" style={{ animationDelay: "400ms" }}>
-              <div className="grid gap-5 sm:grid-cols-[180px_minmax(0,1fr)] sm:items-center">
-                <div className="mx-auto h-[180px] w-[180px]">
+          {!analysisResult && !analysisError && (
+            <PremiumCard title="No result yet" subtitle="Run a valid analysis from the input wizard first.">
+              <p className="text-[14px] leading-7 text-[#64748B]">This screen will populate once the backend returns an analysis response.</p>
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  disabled={isAnalyzing}
+                  className="inline-flex items-center justify-center rounded-xl bg-[#059669] px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#10B981] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isAnalyzing ? "Running..." : "Run analysis now"}
+                </button>
+                <button
+                  type="button"
+                  onClick={onRestart}
+                  className="inline-flex items-center justify-center rounded-xl border border-[rgba(148,163,184,0.3)] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#0F172A] transition-colors hover:bg-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] focus-visible:ring-offset-2"
+                >
+                  Start new analysis
+                </button>
+              </div>
+            </PremiumCard>
+          )}
+
+          {analysisResult && (
+            <>
+              <PremiumCard className="reveal" style={{ animationDelay: "0ms" }}>
+                <div className="grid gap-8 xl:grid-cols-[minmax(0,1.15fr)_0.85fr]">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8]">Recommended package</p>
+                    <h3 className="mt-3 max-w-[30ch] text-balance text-[32px] font-semibold leading-tight tracking-[-0.03em] text-[#0F172A] sm:text-[40px]">
+                      {headline}
+                    </h3>
+                    <p className="mt-5 max-w-[60ch] text-[15px] leading-8 text-[#64748B]">
+                      This summary is generated from API values and formatted for readability. Unsupported financial lifecycle outputs remain explicitly unavailable.
+                    </p>
+                    <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                      <SummaryMetric label="Self-sufficiency" value={formatPercent(analysisResult.self_sufficiency_ratio)} detail="share covered without grid import" />
+                      <SummaryMetric label="Annual PV" value={formatKwh(analysisResult.annual_pv_kwh)} detail="modeled yearly solar output" />
+                      <SummaryMetric label="Grid import" value={formatKwh(analysisResult.annual_grid_import_kwh)} detail="residual electricity demand" />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3">
+                    {reasons.length > 0 ? (
+                      reasons.map((reason) => (
+                        <div
+                          key={reason}
+                          className="rounded-2xl border border-[rgba(148,163,184,0.18)] bg-[#F8FAFC] px-4 py-4 text-[14px] leading-7 text-[#0F172A]"
+                        >
+                          {reason}
+                        </div>
+                      ))
+                    ) : (
+                      <div className="rounded-2xl border border-[rgba(148,163,184,0.18)] bg-[#F8FAFC] px-4 py-4 text-[14px] leading-7 text-[#64748B]">
+                        No explanation reasons were returned.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </PremiumCard>
+
+              <PremiumCard title="Energy balance snapshot" subtitle="Quick visual split of annual demand and supply">
+                <div className="chart-canvas-enter h-[260px] sm:h-[320px]">
                   <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie data={energyFlows} dataKey="value" nameKey="label" innerRadius={48} outerRadius={74} paddingAngle={2} strokeWidth={0}>
-                        {energyFlows.map((slice) => (
-                          <Cell key={slice.label} fill={slice.color} />
-                        ))}
-                      </Pie>
-                    </PieChart>
+                    <BarChart data={bars}>
+                      <defs>
+                        <linearGradient id="balanceBar" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#10B981" stopOpacity={0.95} />
+                          <stop offset="100%" stopColor="#059669" stopOpacity={0.72} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid vertical={false} stroke={chartTheme.grid} strokeDasharray="4 4" />
+                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: chartTheme.tick }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fontSize: 11, fill: chartTheme.tick }} axisLine={false} tickLine={false} width={58} />
+                      <Tooltip contentStyle={chartTheme.tooltip} />
+                      <Bar dataKey="value" radius={[6, 6, 0, 0]} fill="url(#balanceBar)" />
+                    </BarChart>
                   </ResponsiveContainer>
                 </div>
-                <ul className="space-y-2">
-                  {energyFlows.map((slice) => (
-                    <li key={slice.label} className="flex items-center justify-between rounded-xl bg-[#F8FAFC] px-3 py-2.5 text-[13px]">
-                      <span className="flex items-center gap-2 text-[#64748B]">
-                        <span className="h-2 w-2 rounded-full" style={{ background: slice.color }} />
-                        {slice.label}
-                      </span>
-                      <span className="font-mono-num font-semibold text-[#0F172A]">{slice.value}%</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </PremiumCard>
-          </div>
+              </PremiumCard>
 
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-            <PremiumCard title="20-year cash flow" subtitle="Cumulative view including upfront investment" className="reveal" style={{ animationDelay: "470ms" }}>
-              <div className="h-[280px] sm:h-[320px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={cashFlow}>
-                    <defs>
-                      <linearGradient id="cashFlowBarFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.9} />
-                        <stop offset="100%" stopColor="#2563EB" stopOpacity={0.68} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid vertical={false} stroke="rgba(148,163,184,0.18)" strokeDasharray="4 4" />
-                    <XAxis dataKey="year" tick={{ fontSize: 10, fill: "#94A3B8" }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fontSize: 10, fill: "#94A3B8" }} axisLine={false} tickLine={false} width={48} />
-                    <Tooltip contentStyle={{ background: "rgba(255,255,255,0.96)", border: "1px solid rgba(148,163,184,0.18)", borderRadius: 14, fontSize: 12 }} formatter={(value: number) => [`EUR ${value.toLocaleString()}`, "Cumulative"]} />
-                    <Bar dataKey="cumulative" fill="url(#cashFlowBarFill)" radius={[6, 6, 0, 0]} barSize={28} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </PremiumCard>
-
-            <PremiumCard title="Validation output" subtitle={validationNotes.blocking} className="reveal" style={{ animationDelay: "540ms" }}>
-              <div className="space-y-4">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8]">Warnings</p>
-                  <ul className="mt-3 space-y-2">
-                    {validationNotes.warnings.map((item) => (
-                      <li key={item} className="rounded-xl bg-[#F8FAFC] px-3 py-3 text-[13px] leading-6 text-[#0F172A]">{item}</li>
-                    ))}
-                  </ul>
+              <PremiumCard title="24-hour operating profile" subtitle="Typical day curve inferred from annual balance">
+                <div className="chart-canvas-enter h-[280px] sm:h-[340px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={dayProfile}>
+                      <defs>
+                        <linearGradient id="daySolar" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#10B981" stopOpacity={0.45} />
+                          <stop offset="100%" stopColor="#10B981" stopOpacity={0.04} />
+                        </linearGradient>
+                        <linearGradient id="dayLoad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#0F172A" stopOpacity={0.2} />
+                          <stop offset="100%" stopColor="#0F172A" stopOpacity={0.05} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid vertical={false} stroke={chartTheme.grid} strokeDasharray="4 4" />
+                      <XAxis dataKey="hour" tick={{ fontSize: 10, fill: chartTheme.tick }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fontSize: 10, fill: chartTheme.tick }} axisLine={false} tickLine={false} width={40} />
+                      <Tooltip contentStyle={chartTheme.tooltip} />
+                      <Area type="monotone" dataKey="solar" stroke={chartTheme.palette.emerald} fill="url(#daySolar)" strokeWidth={chartTheme.stroke.primary} />
+                      <Area type="monotone" dataKey="load" stroke={chartTheme.palette.slateDeep} fill="url(#dayLoad)" strokeWidth={chartTheme.stroke.primary} />
+                      <Line type="monotone" dataKey="grid" stroke={chartTheme.palette.slateMid} strokeDasharray="5 5" strokeWidth={chartTheme.stroke.secondary} dot={false} />
+                    </AreaChart>
+                  </ResponsiveContainer>
                 </div>
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8]">Assumptions</p>
-                  <ul className="mt-3 space-y-2">
-                    {validationNotes.assumptions.map((item) => (
-                      <li key={item} className="rounded-xl bg-[#F8FAFC] px-3 py-3 text-[13px] leading-6 text-[#0F172A]">{item}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </PremiumCard>
-          </div>
+              </PremiumCard>
 
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            <PremiumCard title="Scenario comparison" subtitle="Why balanced wins here" className="reveal" style={{ animationDelay: "610ms" }}>
-              <div className="grid gap-3 lg:grid-cols-3">
-                {scenarioSummary.map((scenario) => (
-                  <div key={scenario.name} className="rounded-2xl border border-[rgba(148,163,184,0.18)] bg-[#F8FAFC] p-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8]">{scenario.name}</p>
-                    <p className="font-mono-num mt-4 text-[22px] font-semibold tracking-[-0.03em] text-[#0F172A]">{scenario.metric}</p>
-                    <p className="mt-3 text-[13px] leading-6 text-[#64748B]">{scenario.tradeoff}</p>
-                  </div>
-                ))}
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                <MetricCard label="Heat pump electric demand" value={formatKwh(analysisResult.annual_heat_pump_kwh)} context="device electricity use" />
+                <MetricCard label="EV charging demand" value={formatKwh(analysisResult.annual_ev_kwh)} context="annual transport electricity" />
+                <MetricCard label="Battery shifted energy" value={formatKwh(analysisResult.annual_battery_shifted_kwh)} context="load shifting contribution" />
+                <MetricCard label="Total annual demand" value={formatKwh(analysisResult.annual_total_demand_kwh)} context="combined modeled demand" />
               </div>
-            </PremiumCard>
 
-            <PremiumCard title="Next action" subtitle="Move into the detailed engineering workspace" className="reveal" style={{ animationDelay: "680ms" }}>
-              <div className="flex h-full flex-col justify-between gap-6">
-                <p className="max-w-[56ch] text-[15px] leading-8 text-[#64748B]">
-                  Continue into advanced analysis to inspect the hourly traces, tariff sensitivity and validation detail that support this recommendation.
-                </p>
-                <div className="flex justify-start">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                <MetricCard label="Grid CO2 estimate" value={formatKg(analysisResult.estimated_grid_co2_kg)} context="estimated annual grid emissions" />
+                <MetricCard label="Grid kWh for heat pump" value={formatKwh(analysisResult.annual_grid_kwh_for_heat_pump)} context="portion of heat demand from grid" />
+                <MetricCard label="Heat pump grid cost" value={formatEur(analysisResult.annual_cost_eur_for_heat_pump)} context="annual electric cost estimate" />
+                <MetricCard label="Lifecycle finance" value="-" context="investment, payback, ROI not in AnalyzeResponse" />
+              </div>
+
+              <PremiumCard title="Next move" subtitle="Continue or start a new design cycle">
+                <div className="flex flex-wrap items-center gap-3">
                   <EliteButton onClick={onOpenAnalysis}>Open advanced analysis</EliteButton>
+                  <button
+                    type="button"
+                    onClick={onRestart}
+                    className="inline-flex items-center justify-center rounded-xl border border-[rgba(148,163,184,0.3)] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#0F172A] transition-colors hover:bg-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] focus-visible:ring-offset-2"
+                  >
+                    Start new analysis
+                  </button>
                 </div>
-              </div>
-            </PremiumCard>
-          </div>
+              </PremiumCard>
+            </>
+          )}
         </div>
       </main>
     </div>
   );
 }
 
-function StatusChip({ label }: { label: string }) {
+function MetricCard({ label, value, context }: { label: string; value: string; context: string }) {
   return (
-    <span className="rounded-full border border-white/14 bg-white/8 px-3 py-1.5 text-[11px] uppercase tracking-[0.08em] text-white/74">
-      {label}
-    </span>
-  );
-}
-
-function GhostAction({ icon, label }: { icon: React.ReactNode; label: string }) {
-  return (
-    <button
-      type="button"
-      className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/6 px-3 py-2 text-[12px] text-white/78 transition-colors hover:text-white"
-    >
-      {icon}
-      <span className="hidden sm:inline">{label}</span>
-    </button>
+    <PremiumCard as="article">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8]">{label}</p>
+      <p className="font-mono-num mt-4 text-[28px] font-semibold tracking-[-0.03em] text-[#0F172A]">{value}</p>
+      <p className="mt-3 text-[13px] leading-6 text-[#64748B]">{context}</p>
+    </PremiumCard>
   );
 }
 
@@ -356,4 +243,96 @@ function SummaryMetric({ label, value, detail }: { label: string; value: string;
       <p className="mt-2 text-[13px] leading-6 text-[#64748B]">{detail}</p>
     </div>
   );
+}
+
+function buildHeadline(result: AnalyzeResponse | null): string {
+  if (!result) {
+    return "Recommendation not available yet";
+  }
+  const selfSufficiency = formatPercent(result.self_sufficiency_ratio);
+  const pv = formatKwh(result.annual_pv_kwh);
+  const grid = formatKwh(result.annual_grid_import_kwh);
+  return `Target ${selfSufficiency} self-sufficiency with ${pv} annual PV and ${grid} grid import.`;
+}
+
+function normalizeReason(reason: string): string {
+  const normalized = reason
+    .replace("Webapp-first analyze flow draait op dezelfde backend domeinlogica als notebooks.", "The analysis flow uses the same backend domain logic as notebook validation.")
+    .replace("Resultaat gebruikt expliciete aannames voor prijzen en componentstatussen.", "The result uses explicit assumptions for prices and component statuses.")
+    .replace("Zelfvoorzieningsratio is indicatief en bedoeld voor scenariovergelijking.", "The self-sufficiency ratio is indicative and intended for scenario comparison.");
+
+  return normalized;
+}
+
+function buildBalanceBars(result: AnalyzeResponse | null): Array<{ label: string; value: number }> {
+  if (!result) {
+    return [];
+  }
+
+  return [
+    { label: "PV", value: Math.round(result.annual_pv_kwh) },
+    { label: "Household", value: Math.round(result.annual_household_kwh) },
+    { label: "Heat pump", value: Math.round(result.annual_heat_pump_kwh) },
+    { label: "EV", value: Math.round(result.annual_ev_kwh) },
+    { label: "Grid import", value: Math.round(result.annual_grid_import_kwh) },
+  ];
+}
+
+function buildDayProfile(result: AnalyzeResponse | null): Array<{ hour: string; solar: number; load: number; grid: number }> {
+  if (!result) {
+    return [];
+  }
+
+  const solarAnnual = Math.max(0, result.annual_pv_kwh);
+  const demandAnnual = Math.max(0, result.annual_total_demand_kwh);
+  const solarDaily = solarAnnual / 365;
+  const demandDaily = demandAnnual / 365;
+
+  const hours = Array.from({ length: 24 }, (_, hour) => {
+    const solarShape = Math.max(0, Math.sin(((hour - 6) / 12) * Math.PI));
+    const eveningPeak = hour >= 17 && hour <= 22 ? 1.35 : 1;
+    const morningPeak = hour >= 6 && hour <= 8 ? 1.18 : 1;
+    const baseLoadShape = (0.7 + (morningPeak - 1) + (eveningPeak - 1)) / 0.7;
+    const loadShare = 1 / 24;
+    const solar = Number((solarDaily * solarShape * 0.17).toFixed(2));
+    const load = Number((demandDaily * loadShare * baseLoadShape).toFixed(2));
+    const grid = Number(Math.max(0, load - solar).toFixed(2));
+
+    return {
+      hour: `${String(hour).padStart(2, "0")}:00`,
+      solar,
+      load,
+      grid,
+    };
+  });
+
+  return hours;
+}
+
+function formatKwh(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return "-";
+  }
+  return `${Math.round(value).toLocaleString()} kWh`;
+}
+
+function formatPercent(ratio: number | null | undefined): string {
+  if (ratio === null || ratio === undefined || Number.isNaN(ratio)) {
+    return "-";
+  }
+  return `${Math.round(ratio * 100)}%`;
+}
+
+function formatKg(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return "-";
+  }
+  return `${Math.round(value).toLocaleString()} kg`;
+}
+
+function formatEur(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return "-";
+  }
+  return `EUR ${Math.round(value).toLocaleString()}`;
 }

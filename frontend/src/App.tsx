@@ -1,6 +1,9 @@
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Home } from "lucide-react";
+import { initialState, WizardState } from "./components/energyos/OnboardingWizard";
+import { analyze, type AnalyzeResponse } from "./services/api";
+import { mapWizardToRequest } from "./services/wizardMapper";
 
 const LandingScreen = lazy(() => import("./screens/LandingScreen").then((module) => ({ default: module.LandingScreen })));
 const InputScreen = lazy(() => import("./screens/InputScreen").then((module) => ({ default: module.InputScreen })));
@@ -14,6 +17,12 @@ const screenOrder: ScreenId[] = ["landing", "input", "loading", "results", "anal
 
 export function App() {
   const [currentScreen, setCurrentScreen] = useState<ScreenId>("landing");
+  const [wizardState, setWizardState] = useState<WizardState>(initialState);
+  const [analysisResult, setAnalysisResult] = useState<AnalyzeResponse | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const analyzeControllerRef = useRef<AbortController | null>(null);
+
   const isLanding = currentScreen === "landing";
 
   const currentIndex = screenOrder.indexOf(currentScreen);
@@ -22,7 +31,76 @@ export function App() {
     setCurrentScreen(screenId);
   };
 
-  const handleNext = () => {
+  const runAnalysis = async () => {
+    if (isAnalyzing) {
+      return;
+    }
+
+    setAnalysisError(null);
+    setAnalysisResult(null);
+    setIsAnalyzing(true);
+    goToScreen("loading");
+
+    const controller = new AbortController();
+    analyzeControllerRef.current = controller;
+    const timeoutMs = 20000;
+    const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const payload = mapWizardToRequest(wizardState);
+      const result = await analyze(payload, controller.signal);
+      setAnalysisResult(result);
+      goToScreen("results");
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        setAnalysisError("Analysis request timed out after 20 seconds. Please retry.");
+      } else {
+        setAnalysisError(error instanceof Error ? error.message : "Analysis failed. Please try again.");
+      }
+      goToScreen("results");
+    } finally {
+      window.clearTimeout(timeoutId);
+      analyzeControllerRef.current = null;
+      setIsAnalyzing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (currentScreen !== "loading" || !isAnalyzing) {
+      return undefined;
+    }
+
+    const watchdog = window.setTimeout(() => {
+      analyzeControllerRef.current?.abort();
+      setIsAnalyzing(false);
+      setAnalysisResult(null);
+      setAnalysisError("Analysis appears stalled. Please retry.");
+      goToScreen("results");
+    }, 30000);
+
+    return () => {
+      window.clearTimeout(watchdog);
+    };
+  }, [currentScreen, isAnalyzing]);
+
+  const handleForceExitLoading = () => {
+    analyzeControllerRef.current?.abort();
+    setIsAnalyzing(false);
+    setAnalysisResult(null);
+    setAnalysisError("Analysis was interrupted. Please retry.");
+    goToScreen("results");
+  };
+
+  const handleNext = async () => {
+    if (currentScreen === "loading" && isAnalyzing) {
+      return;
+    }
+
+    if (currentScreen === "input") {
+      await runAnalysis();
+      return;
+    }
+
     if (currentIndex < screenOrder.length - 1) {
       goToScreen(screenOrder[currentIndex + 1]);
     }
@@ -32,6 +110,20 @@ export function App() {
     if (currentIndex > 0 && currentScreen !== "loading") {
       goToScreen(screenOrder[currentIndex - 1]);
     }
+  };
+
+  const handleRestart = () => {
+    setWizardState(initialState);
+    setAnalysisResult(null);
+    setAnalysisError(null);
+    setIsAnalyzing(false);
+    goToScreen("input");
+  };
+
+  const handleHome = () => {
+    analyzeControllerRef.current?.abort();
+    setIsAnalyzing(false);
+    goToScreen("landing");
   };
 
   return (
@@ -47,15 +139,25 @@ export function App() {
             className={isLanding ? "min-h-screen w-full" : "h-screen w-full"}
           >
             {currentScreen === "landing" && <LandingScreen onNext={handleNext} />}
-            {currentScreen === "input" && <InputScreen onNext={handleNext} onPrev={handlePrev} />}
-            {currentScreen === "loading" && <LoadingScreen onNext={handleNext} />}
-            {currentScreen === "results" && <ResultsScreen onNext={handleNext} onPrev={handlePrev} />}
-            {currentScreen === "analysis" && <AnalysisScreen onPrev={handlePrev} />}
+            {currentScreen === "input" && <InputScreen onNext={handleNext} onPrev={handlePrev} wizardState={wizardState} setWizardState={setWizardState} />}
+            {currentScreen === "loading" && <LoadingScreen isAnalyzing={isAnalyzing} onForceExit={handleForceExitLoading} />}
+            {currentScreen === "results" && (
+              <ResultsScreen
+                onNext={handleNext}
+                onPrev={handlePrev}
+                onRetry={runAnalysis}
+                onRestart={handleRestart}
+                isAnalyzing={isAnalyzing}
+                analysisResult={analysisResult}
+                analysisError={analysisError}
+              />
+            )}
+            {currentScreen === "analysis" && <AnalysisScreen onPrev={handlePrev} onRestart={handleRestart} analysisResult={analysisResult} />}
           </motion.div>
         </AnimatePresence>
       </Suspense>
 
-      {!isLanding && (
+      {!isLanding && currentScreen !== "input" && (
         <div className="fixed bottom-6 left-4 right-4 z-50 flex items-center justify-between md:left-6 md:right-6">
           <div className="flex gap-1.5">
             {screenOrder.map((id, idx) => (
@@ -83,6 +185,19 @@ export function App() {
               <ChevronRight className="h-5 w-5 text-[#10B981]" />
             </button>
           )}
+        </div>
+      )}
+
+      {!isLanding && (
+        <div className="fixed right-4 top-4 z-50 md:right-6 md:top-6">
+          <button
+            type="button"
+            onClick={handleHome}
+            className="inline-flex items-center gap-2 rounded-xl border border-[rgba(148,163,184,0.32)] bg-white/92 px-3 py-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#0F172A] shadow-[0_16px_32px_-24px_rgba(15,23,42,0.38)] backdrop-blur transition-all duration-200 hover:-translate-y-0.5 hover:bg-white"
+          >
+            <Home className="h-4 w-4 text-[#059669]" />
+            Home
+          </button>
         </div>
       )}
     </main>
