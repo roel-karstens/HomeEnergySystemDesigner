@@ -20,3 +20,6 @@ dependencies = [
 where = ["."]
 include = ["home_energy*"]
 exclude = ["deprecated*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
