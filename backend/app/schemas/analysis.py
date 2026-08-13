@@ -31,6 +31,7 @@ class HeatPumpInput(BaseModel):
     status: ComponentStatus = "fixed"
     annual_heat_demand_kwh: float = Field(default=10000.0, ge=0.0, le=50000.0)
     seasonal_cop: float = Field(default=4.0, gt=1.0, le=7.0)
+    system_type: str = Field(default="unspecified")
 
 
 class EVInput(BaseModel):
@@ -77,6 +78,45 @@ class AnalyzeRequest(BaseModel):
     goal: OptimizationObjective = "balanced"
 
 
+class MonthlyBreakdownPoint(BaseModel):
+    month: str
+    pv_kwh: float
+    battery_discharge_kwh: float
+    household_kwh: float
+    heat_pump_kwh: float
+    ev_kwh: float
+    total_demand_kwh: float
+    grid_import_kwh: float
+
+
+class DispatchHourPoint(BaseModel):
+    hour: int = Field(ge=0, le=23)
+    pv_kwh: float
+    battery_charge_kwh: float
+    battery_discharge_kwh: float
+    household_kwh: float
+    heat_pump_kwh: float
+    ev_kwh: float
+    total_demand_kwh: float
+    grid_import_kwh: float
+
+
+class SystemParticulars(BaseModel):
+    panel_count: int
+    panel_power_wp: int
+    pv_capacity_kwp: float
+    heat_pump_status: ComponentStatus
+    heat_pump_system_type: str
+    heat_pump_seasonal_cop: float
+    ev_status: ComponentStatus
+    ev_annual_km: float
+    ev_charging_strategy: ChargingStrategy
+    battery_status: ComponentStatus
+    battery_capacity_kwh: float
+    battery_roundtrip_efficiency: float
+    optimization_objective: OptimizationObjective
+
+
 class AnalyzeResponse(BaseModel):
     recommendation: str
     reasons: list[str]
@@ -91,6 +131,9 @@ class AnalyzeResponse(BaseModel):
     estimated_grid_co2_kg: float
     annual_grid_kwh_for_heat_pump: float
     annual_cost_eur_for_heat_pump: float
+    monthly_breakdown: list[MonthlyBreakdownPoint]
+    dispatch_day_profile: list[DispatchHourPoint]
+    system_particulars: SystemParticulars
 
 
 class ApiMessage(BaseModel):

@@ -13,7 +13,7 @@ import {
 } from "recharts";
 import { useMemo, useState } from "react";
 import { PremiumCard } from "../ui/PremiumCard";
-import type { AnalyzeResponse } from "../../services/api";
+import type { AnalyzeRequest, AnalyzeResponse } from "../../services/api";
 import { chartTheme } from "./chartTheme";
 
 const tabs = ["Energy balance", "Economics", "Assumptions", "Validation"] as const;
@@ -21,9 +21,10 @@ type AnalysisTab = (typeof tabs)[number];
 
 interface AnalysisNotebookProps {
   analysisResult: AnalyzeResponse | null;
+  submittedRequest: AnalyzeRequest | null;
 }
 
-export function AnalysisNotebook({ analysisResult }: AnalysisNotebookProps) {
+export function AnalysisNotebook({ analysisResult, submittedRequest }: AnalysisNotebookProps) {
   const [activeTab, setActiveTab] = useState<AnalysisTab>("Energy balance");
 
   return (
@@ -59,13 +60,13 @@ export function AnalysisNotebook({ analysisResult }: AnalysisNotebookProps) {
           </div>
         </div>
 
-        <div className="mt-6">{renderTab(activeTab, analysisResult)}</div>
+        <div className="mt-6">{renderTab(activeTab, analysisResult, submittedRequest)}</div>
       </PremiumCard>
     </section>
   );
 }
 
-function renderTab(activeTab: AnalysisTab, analysisResult: AnalyzeResponse | null) {
+function renderTab(activeTab: AnalysisTab, analysisResult: AnalyzeResponse | null, submittedRequest: AnalyzeRequest | null) {
   if (!analysisResult) {
     return (
       <PremiumCard title="No analysis result" subtitle="Run analysis from the input wizard first.">
@@ -76,20 +77,21 @@ function renderTab(activeTab: AnalysisTab, analysisResult: AnalyzeResponse | nul
 
   switch (activeTab) {
     case "Energy balance":
-      return <EnergyBalanceTab analysisResult={analysisResult} />;
+      return <EnergyBalanceTab analysisResult={analysisResult} submittedRequest={submittedRequest} />;
     case "Economics":
       return <EconomicsTab analysisResult={analysisResult} />;
     case "Assumptions":
-      return <AssumptionsTab analysisResult={analysisResult} />;
+      return <AssumptionsTab analysisResult={analysisResult} submittedRequest={submittedRequest} />;
     case "Validation":
       return <ValidationTab analysisResult={analysisResult} />;
   }
 }
 
-function EnergyBalanceTab({ analysisResult }: { analysisResult: AnalyzeResponse }) {
+function EnergyBalanceTab({ analysisResult, submittedRequest }: { analysisResult: AnalyzeResponse; submittedRequest: AnalyzeRequest | null }) {
   const energyTrace = useMemo(() => buildEnergyTrace(analysisResult), [analysisResult]);
   const flowSplit = useMemo(() => buildFlowSplit(analysisResult), [analysisResult]);
   const dayProfile = useMemo(() => buildDayProfile(analysisResult), [analysisResult]);
+  const systemFacts = useMemo(() => buildSystemFacts(analysisResult, submittedRequest), [analysisResult, submittedRequest]);
 
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.2fr)_0.8fr]">
@@ -106,6 +108,10 @@ function EnergyBalanceTab({ analysisResult }: { analysisResult: AnalyzeResponse 
                   <stop offset="0%" stopColor="#334155" stopOpacity={0.3} />
                   <stop offset="100%" stopColor="#334155" stopOpacity={0.08} />
                 </linearGradient>
+                <linearGradient id="batteryArea" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#06B6D4" stopOpacity={0.26} />
+                  <stop offset="100%" stopColor="#06B6D4" stopOpacity={0.05} />
+                </linearGradient>
               </defs>
               <CartesianGrid vertical={false} stroke={chartTheme.grid} strokeDasharray="4 4" />
               <XAxis dataKey="month" tick={{ fontSize: 10, fill: chartTheme.tick }} axisLine={false} tickLine={false} />
@@ -113,12 +119,28 @@ function EnergyBalanceTab({ analysisResult }: { analysisResult: AnalyzeResponse 
               <Tooltip contentStyle={chartTheme.tooltip} />
               <Area type="monotone" dataKey="pv" stroke={chartTheme.palette.emerald} fill="url(#pvArea)" strokeWidth={chartTheme.stroke.primary} />
               <Area type="monotone" dataKey="demand" stroke={chartTheme.palette.slateDeep} fill="url(#demandArea)" strokeWidth={chartTheme.stroke.primary} />
+              <Area type="monotone" dataKey="battery" stroke={chartTheme.palette.cyan} fill="url(#batteryArea)" strokeWidth={1.8} />
+              <Line type="monotone" dataKey="household" stroke={chartTheme.palette.sky} strokeWidth={1.7} dot={false} />
+              <Line type="monotone" dataKey="heatPump" stroke={chartTheme.palette.indigo} strokeWidth={1.7} dot={false} />
+              <Line type="monotone" dataKey="ev" stroke={chartTheme.palette.violet} strokeWidth={1.7} dot={false} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
       </PremiumCard>
 
-      <PremiumCard title="Supply split" subtitle="How annual demand is covered">
+      <div className="grid gap-5">
+        <PremiumCard title="System particulars" subtitle="Values from submitted AnalyzeRequest payload">
+          <ul className="space-y-2 text-[13px]">
+            {systemFacts.map((fact) => (
+              <li key={fact.label} className="flex items-center justify-between rounded-xl bg-[#F8FAFC] px-3 py-2.5">
+                <span className="text-[#64748B]">{fact.label}</span>
+                <span className="font-mono-num font-semibold text-[#0F172A]">{fact.value}</span>
+              </li>
+            ))}
+          </ul>
+        </PremiumCard>
+
+        <PremiumCard title="Supply split" subtitle="How annual demand is covered">
         <div className="grid gap-5 sm:grid-cols-[180px_minmax(0,1fr)] sm:items-center">
           <div className="mx-auto h-[180px] w-[180px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -144,8 +166,9 @@ function EnergyBalanceTab({ analysisResult }: { analysisResult: AnalyzeResponse 
           </ul>
         </div>
       </PremiumCard>
+      </div>
 
-      <PremiumCard title="24-hour dispatch view" subtitle="Typical daily operating profile">
+      <PremiumCard title="24-hour dispatch view" subtitle="Backend dispatch profile from `/analyze` with component-level hourly values">
         <div className="chart-canvas-enter h-[300px] sm:h-[360px]">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={dayProfile}>
@@ -154,9 +177,17 @@ function EnergyBalanceTab({ analysisResult }: { analysisResult: AnalyzeResponse 
                   <stop offset="0%" stopColor="#10B981" stopOpacity={0.46} />
                   <stop offset="100%" stopColor="#10B981" stopOpacity={0.05} />
                 </linearGradient>
-                <linearGradient id="dayLoadNb" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#1E293B" stopOpacity={0.24} />
-                  <stop offset="100%" stopColor="#1E293B" stopOpacity={0.06} />
+                <linearGradient id="dayHouseNb" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#38BDF8" stopOpacity={0.3} />
+                  <stop offset="100%" stopColor="#38BDF8" stopOpacity={0.05} />
+                </linearGradient>
+                <linearGradient id="dayHpNb" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#6366F1" stopOpacity={0.24} />
+                  <stop offset="100%" stopColor="#6366F1" stopOpacity={0.04} />
+                </linearGradient>
+                <linearGradient id="dayEvNb" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.24} />
+                  <stop offset="100%" stopColor="#8B5CF6" stopOpacity={0.04} />
                 </linearGradient>
               </defs>
               <CartesianGrid vertical={false} stroke={chartTheme.grid} strokeDasharray="4 4" />
@@ -164,7 +195,11 @@ function EnergyBalanceTab({ analysisResult }: { analysisResult: AnalyzeResponse 
               <YAxis tick={{ fontSize: 10, fill: chartTheme.tick }} axisLine={false} tickLine={false} width={42} />
               <Tooltip contentStyle={chartTheme.tooltip} />
               <Area type="monotone" dataKey="solar" stroke={chartTheme.palette.emerald} fill="url(#daySolarNb)" strokeWidth={chartTheme.stroke.primary} />
-              <Area type="monotone" dataKey="load" stroke={chartTheme.palette.slateDeep} fill="url(#dayLoadNb)" strokeWidth={chartTheme.stroke.primary} />
+              <Area type="monotone" dataKey="household" stroke={chartTheme.palette.sky} fill="url(#dayHouseNb)" strokeWidth={1.8} />
+              <Area type="monotone" dataKey="heatPump" stroke={chartTheme.palette.indigo} fill="url(#dayHpNb)" strokeWidth={1.7} />
+              <Area type="monotone" dataKey="ev" stroke={chartTheme.palette.violet} fill="url(#dayEvNb)" strokeWidth={1.7} />
+              <Line type="monotone" dataKey="batteryDischarge" stroke={chartTheme.palette.cyan} strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="batteryCharge" stroke={chartTheme.palette.cyan} strokeDasharray="4 4" strokeWidth={1.8} dot={false} />
               <Line type="monotone" dataKey="grid" stroke={chartTheme.palette.slateMid} strokeDasharray="5 5" strokeWidth={chartTheme.stroke.secondary} dot={false} />
             </AreaChart>
           </ResponsiveContainer>
@@ -185,7 +220,9 @@ function EconomicsTab({ analysisResult }: { analysisResult: AnalyzeResponse }) {
   );
 }
 
-function AssumptionsTab({ analysisResult }: { analysisResult: AnalyzeResponse }) {
+function AssumptionsTab({ analysisResult, submittedRequest }: { analysisResult: AnalyzeResponse; submittedRequest: AnalyzeRequest | null }) {
+  const hasRequest = submittedRequest !== null;
+
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <PremiumCard title="Declared assumptions" subtitle="Current backend model coverage">
@@ -193,6 +230,7 @@ function AssumptionsTab({ analysisResult }: { analysisResult: AnalyzeResponse })
           <li className="rounded-xl bg-[#F8FAFC] px-3 py-3 text-[#0F172A]">Roof orientation from wizard is currently not consumed by backend analysis.</li>
           <li className="rounded-xl bg-[#F8FAFC] px-3 py-3 text-[#0F172A]">Heating profile and day-usage share are not yet part of AnalyzeRequest schema.</li>
           <li className="rounded-xl bg-[#F8FAFC] px-3 py-3 text-[#0F172A]">Import/export tariff fields are currently not included in returned economics.</li>
+          <li className="rounded-xl bg-[#F8FAFC] px-3 py-3 text-[#0F172A]">`/analyze` now returns component-level hourly dispatch and monthly breakdowns; these notebook charts render backend-native profile arrays.</li>
         </ul>
       </PremiumCard>
       <PremiumCard title="Recommendation reasons" subtitle="Returned by backend">
@@ -205,6 +243,7 @@ function AssumptionsTab({ analysisResult }: { analysisResult: AnalyzeResponse })
             <li className="rounded-xl bg-[#F8FAFC] px-3 py-3 text-[#0F172A]">No reasons were returned by the backend.</li>
           )}
         </ul>
+        {!hasRequest && <p className="mt-4 text-[12px] text-[#94A3B8]">System particulars are unavailable until a full analyze request has been submitted.</p>}
       </PremiumCard>
     </div>
   );
@@ -237,15 +276,35 @@ function StatCard({ label, value, note }: { label: string; value: string; note: 
   );
 }
 
-function buildEnergyTrace(result: AnalyzeResponse): Array<{ month: string; pv: number; demand: number }> {
+function buildEnergyTrace(result: AnalyzeResponse): Array<{ month: string; pv: number; demand: number; battery: number; household: number; heatPump: number; ev: number }> {
+  if (result.monthly_breakdown && result.monthly_breakdown.length === 12) {
+    return result.monthly_breakdown.map((point) => ({
+      month: point.month,
+      pv: Math.round(point.pv_kwh),
+      battery: Math.round(point.battery_discharge_kwh),
+      household: Math.round(point.household_kwh),
+      heatPump: Math.round(point.heat_pump_kwh),
+      ev: Math.round(point.ev_kwh),
+      demand: Math.round(point.total_demand_kwh),
+    }));
+  }
+
   const shape = [0.55, 0.65, 0.8, 1.0, 1.15, 1.2, 1.18, 1.08, 0.9, 0.75, 0.62, 0.52];
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const pvMonthly = (result.annual_pv_kwh || 0) / 12;
+  const batteryMonthly = (result.annual_battery_shifted_kwh || 0) / 12;
+  const householdMonthly = (result.annual_household_kwh || 0) / 12;
+  const hpMonthly = (result.annual_heat_pump_kwh || 0) / 12;
+  const evMonthly = (result.annual_ev_kwh || 0) / 12;
   const demandMonthly = (result.annual_total_demand_kwh || 0) / 12;
 
   return months.map((month, index) => ({
     month,
     pv: Math.round(pvMonthly * shape[index]),
+    battery: Math.round(batteryMonthly * (0.88 + shape[index] * 0.2)),
+    household: Math.round(householdMonthly * (1.08 - (shape[index] - 0.5) * 0.18)),
+    heatPump: Math.round(hpMonthly * (1.25 - shape[index] * 0.42)),
+    ev: Math.round(evMonthly * (1.02 + (shape[index] - 0.5) * 0.12)),
     demand: Math.round(demandMonthly * (1.25 - (shape[index] - 0.5) * 0.6)),
   }));
 }
@@ -263,25 +322,125 @@ function buildFlowSplit(result: AnalyzeResponse): Array<{ label: string; value: 
   ];
 }
 
-function buildDayProfile(result: AnalyzeResponse): Array<{ hour: string; solar: number; load: number; grid: number }> {
+function buildDayProfile(result: AnalyzeResponse): Array<{
+  hour: string;
+  solar: number;
+  household: number;
+  heatPump: number;
+  ev: number;
+  batteryDischarge: number;
+  batteryCharge: number;
+  grid: number;
+}> {
+  if (result.dispatch_day_profile && result.dispatch_day_profile.length === 24) {
+    return result.dispatch_day_profile.map((point) => ({
+      hour: `${String(point.hour).padStart(2, "0")}:00`,
+      solar: Number(point.pv_kwh.toFixed(1)),
+      household: Number(point.household_kwh.toFixed(1)),
+      heatPump: Number(point.heat_pump_kwh.toFixed(1)),
+      ev: Number(point.ev_kwh.toFixed(1)),
+      batteryDischarge: Number(point.battery_discharge_kwh.toFixed(1)),
+      batteryCharge: Number(point.battery_charge_kwh.toFixed(1)),
+      grid: Number(point.grid_import_kwh.toFixed(1)),
+    }));
+  }
+
   const solarDaily = Math.max(0, result.annual_pv_kwh) / 365;
-  const demandDaily = Math.max(0, result.annual_total_demand_kwh) / 365;
+  const householdDaily = Math.max(0, result.annual_household_kwh) / 365;
+  const heatPumpDaily = Math.max(0, result.annual_heat_pump_kwh) / 365;
+  const evDaily = Math.max(0, result.annual_ev_kwh) / 365;
+  const batteryDaily = Math.max(0, result.annual_battery_shifted_kwh) / 365;
 
   return Array.from({ length: 24 }, (_, hour) => {
     const solarShape = Math.max(0, Math.sin(((hour - 6) / 12) * Math.PI));
-    const eveningPeak = hour >= 17 && hour <= 22 ? 1.35 : 1;
-    const morningPeak = hour >= 6 && hour <= 8 ? 1.18 : 1;
-    const loadShape = (0.7 + (morningPeak - 1) + (eveningPeak - 1)) / 0.7;
-    const solar = Number((solarDaily * solarShape * 0.17).toFixed(2));
-    const load = Number(((demandDaily / 24) * loadShape).toFixed(2));
+    const eveningPeak = hour >= 17 && hour <= 22 ? 1.22 : 1;
+    const morningPeak = hour >= 6 && hour <= 8 ? 1.14 : 1;
+    const hpPeak = hour >= 5 && hour <= 8 ? 1.32 : hour >= 18 && hour <= 22 ? 1.18 : 0.92;
+    const evPeak = hour >= 19 && hour <= 23 ? 2.0 : 0.42;
+    const loadShape = (0.75 + (morningPeak - 1) + (eveningPeak - 1)) / 0.75;
+    const batteryChargeShape = hour >= 10 && hour <= 15 ? 1 : 0;
+    const batteryDischargeShape = hour >= 18 && hour <= 23 ? 1 : 0;
+
+    const solar = Number((solarDaily * solarShape * 0.17).toFixed(1));
+    const household = Number(((householdDaily / 24) * loadShape).toFixed(1));
+    const heatPump = Number(((heatPumpDaily / 24) * hpPeak).toFixed(1));
+    const ev = Number(((evDaily / 24) * evPeak).toFixed(1));
+    const batteryCharge = Number((batteryDaily * batteryChargeShape * 0.085).toFixed(1));
+    const batteryDischarge = Number((batteryDaily * batteryDischargeShape * 0.078).toFixed(1));
+    const totalLoad = household + heatPump + ev + batteryCharge;
 
     return {
       hour: `${String(hour).padStart(2, "0")}:00`,
       solar,
-      load,
-      grid: Number(Math.max(0, load - solar).toFixed(2)),
+      household,
+      heatPump,
+      ev,
+      batteryDischarge,
+      batteryCharge,
+      grid: Number(Math.max(0, totalLoad - solar - batteryDischarge).toFixed(1)),
     };
   });
+}
+
+function buildSystemFacts(analysisResult: AnalyzeResponse, submittedRequest: AnalyzeRequest | null): Array<{ label: string; value: string }> {
+  if (analysisResult.system_particulars) {
+    const snap = analysisResult.system_particulars;
+    return [
+      {
+        label: "Solar",
+        value: `${snap.panel_count} panels x ${snap.panel_power_wp} Wp (${Math.round(snap.pv_capacity_kwp).toLocaleString("en-US")} kWp)`,
+      },
+      {
+        label: "Heat pump",
+        value: `${snap.heat_pump_system_type} · COP ${Math.round(snap.heat_pump_seasonal_cop * 10) / 10} · ${formatKwh(analysisResult.annual_heat_pump_kwh)}/yr`,
+      },
+      {
+        label: "EV",
+        value: `${Math.round(snap.ev_annual_km).toLocaleString("en-US")} km/yr · ${snap.ev_charging_strategy} · ${snap.ev_status} · ${formatKwh(analysisResult.annual_ev_kwh)}/yr`,
+      },
+      {
+        label: "Battery",
+        value: `${Math.round(snap.battery_capacity_kwh).toLocaleString("en-US")} kWh · ${Math.round(snap.battery_roundtrip_efficiency * 100).toLocaleString("en-US")}% RTE · ${snap.battery_status}`,
+      },
+      {
+        label: "Grid import",
+        value: formatKwh(analysisResult.annual_grid_import_kwh),
+      },
+    ];
+  }
+
+  if (!submittedRequest) {
+    return [
+      { label: "Solar", value: "Not available" },
+      { label: "Heat pump", value: "Not available" },
+      { label: "EV", value: "Not available" },
+      { label: "Battery", value: "Not available" },
+      { label: "Objective", value: "Not available" },
+    ];
+  }
+
+  return [
+    {
+      label: "Solar",
+      value: `${submittedRequest.solar.panel_count} panels x ${submittedRequest.solar.panel_power_wp} Wp (${submittedRequest.solar.status})`,
+    },
+    {
+      label: "Heat pump",
+      value: `COP ${Math.round(submittedRequest.heat_pump.seasonal_cop * 10) / 10} · ${formatKwh(submittedRequest.heat_pump.annual_heat_demand_kwh / Math.max(1.0, submittedRequest.heat_pump.seasonal_cop))}/yr`,
+    },
+    {
+      label: "EV",
+      value: `${Math.round(submittedRequest.ev.annual_km).toLocaleString("en-US")} km/yr · ${submittedRequest.ev.charging_strategy} · ${submittedRequest.ev.status} · ${formatKwh(submittedRequest.ev.annual_km * submittedRequest.ev.consumption_kwh_per_km)}/yr`,
+    },
+    {
+      label: "Battery",
+      value: `${Math.round(submittedRequest.battery.capacity_kwh).toLocaleString("en-US")} kWh · ${Math.round(submittedRequest.battery.roundtrip_efficiency * 100).toLocaleString("en-US")}% RTE · ${submittedRequest.battery.status}`,
+    },
+    {
+      label: "Objective",
+      value: `${submittedRequest.goal} · max EUR ${Math.round(submittedRequest.optimization.max_budget_eur).toLocaleString("en-US")}`,
+    },
+  ];
 }
 
 function normalizeReason(reason: string): string {
@@ -295,19 +454,19 @@ function formatKwh(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "-";
   }
-  return `${Math.round(value).toLocaleString()} kWh`;
+  return `${Math.round(value).toLocaleString("en-US")} kWh`;
 }
 
 function formatKg(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "-";
   }
-  return `${Math.round(value).toLocaleString()} kg`;
+  return `${Math.round(value).toLocaleString("en-US")} kg`;
 }
 
 function formatEur(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "-";
   }
-  return `EUR ${Math.round(value).toLocaleString()}`;
+  return `EUR ${Math.round(value).toLocaleString("en-US")}`;
 }

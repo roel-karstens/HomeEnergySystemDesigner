@@ -10,6 +10,10 @@ export const chartTheme = {
   palette: {
     emerald: "#059669",
     emeraldLight: "#10B981",
+    sky: "#38BDF8",
+    cyan: "#06B6D4",
+    violet: "#8B5CF6",
+    indigo: "#6366F1",
     slateDeep: "#1E293B",
     slateMid: "#334155",
   },

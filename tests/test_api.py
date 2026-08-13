@@ -155,6 +155,10 @@ def test_analyze_changes_for_different_home_profiles() -> None:
 
     assert payload_large["annual_heat_pump_kwh"] != payload_compact["annual_heat_pump_kwh"]
     assert payload_large["annual_cost_eur_for_heat_pump"] != payload_compact["annual_cost_eur_for_heat_pump"]
+    assert len(payload_large["monthly_breakdown"]) == 12
+    assert len(payload_large["dispatch_day_profile"]) == 24
+    assert payload_large["system_particulars"]["panel_count"] == base_payload["solar"]["panel_count"]
+    assert payload_large["system_particulars"]["heat_pump_seasonal_cop"] == base_payload["heat_pump"]["seasonal_cop"]
 
 
 def test_optimization_returns_constraint_results() -> None:

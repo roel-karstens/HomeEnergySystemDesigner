@@ -24,9 +24,17 @@ export function EliteButton({ children, variant = "primary", className = "", sty
     return (
       <button
         {...props}
-        className={`${base} border border-[rgba(148,163,184,0.3)] bg-white/90 text-[#0F172A] shadow-[0_12px_24px_-22px_rgba(15,23,42,0.28)] ${className}`}
+        className={`${base} overflow-hidden border border-[rgba(148,163,184,0.3)] bg-white/92 text-[#0F172A] shadow-[0_12px_24px_-22px_rgba(15,23,42,0.28)] ${className}`}
         style={style}
       >
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 rounded-xl opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+          style={{
+            background:
+              "radial-gradient(180px circle at 50% -24px, rgba(16,185,129,0.15), rgba(16,185,129,0) 68%)",
+          }}
+        />
         <span className="relative">{children}</span>
         <ArrowRight className="relative h-3.5 w-3.5 text-[#059669] transition-transform duration-[200ms] group-hover:translate-x-[3px]" />
       </button>
@@ -39,11 +47,27 @@ export function EliteButton({ children, variant = "primary", className = "", sty
       className={`${base} overflow-hidden border border-white/[0.08] text-white shadow-[0_18px_34px_-22px_rgba(15,23,42,0.58),inset_0_1px_0_rgba(255,255,255,0.06)] ${className}`}
       style={{ background: "linear-gradient(180deg, #27272A 0%, #09090B 100%)", ...style }}
     >
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 rounded-xl p-px opacity-70"
+        style={{
+          background:
+            "conic-gradient(from 180deg at 50% 50%, rgba(255,255,255,0.14) 0deg, rgba(16,185,129,0.48) 78deg, rgba(255,255,255,0.1) 180deg, rgba(16,185,129,0.22) 258deg, rgba(255,255,255,0.14) 360deg)",
+        }}
+      >
+        <span className="block h-full w-full rounded-[11px] bg-[linear-gradient(180deg,#27272A_0%,#09090B_100%)]" />
+      </span>
+
       {/* Emerald glow that appears on hover — radial, top-center */}
       <span
         aria-hidden
         className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-        style={{ background: "radial-gradient(140px circle at 50% -20px, rgba(16,185,129,0.22), transparent)" }}
+        style={{ background: "radial-gradient(200px circle at 50% -24px, rgba(16,185,129,0.24), transparent 68%)" }}
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-[-24%] -z-10 opacity-0 blur-2xl transition-opacity duration-300 group-hover:opacity-100"
+        style={{ background: "radial-gradient(circle at 50% 50%, rgba(16,185,129,0.26), transparent 66%)" }}
       />
       <span className="relative">{children}</span>
       <ArrowRight
