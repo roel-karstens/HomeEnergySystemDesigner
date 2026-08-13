@@ -130,6 +130,21 @@ A task is done only when:
 - Keep backend logic independent from frontend concerns.
 - When frontend work is added, follow the HES UX direction in `docs/spec/technical_product_spec.md` and `docs/spec/input/part_10_ux_ui_structuur.md`.
 - Do not let UI work distort the domain model or calculation layer.
+- The frontend uses the EnergyOS design system: white background, slate typography, emerald accent, near-black sidebar.
+- Design tokens are defined in `frontend/tailwind.config.js` and `frontend/src/styles.css`.
+- Full design rules are in `.github/copilot-instructions.md` and `.github/instructions/frontend.instructions.md`.
+
+## Validation Commands
+
+Run before marking any task done:
+
+```bash
+# Python domain and API tests (run from repo root)
+.venv/bin/pytest tests/
+
+# Frontend type-check and build
+cd frontend && npm run build
+```
 
 ## When In Doubt
 
