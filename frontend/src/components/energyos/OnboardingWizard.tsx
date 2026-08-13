@@ -8,13 +8,15 @@ import { PremiumCard } from "../ui/PremiumCard";
 interface OnboardingWizardProps {
   onNext: () => void;
   onPrev: () => void;
+  state: WizardState;
+  setState: React.Dispatch<React.SetStateAction<WizardState>>;
 }
 
 type StepKey = "property" | "usage" | "systems" | "freedom" | "goals" | "validation";
 type SystemMode = "fixed" | "optimize" | "excluded";
 type Objective = "financial" | "balanced" | "independence";
 
-type WizardState = {
+export type WizardState = {
   propertyType: string;
   buildYear: string;
   floorArea: string;
@@ -24,10 +26,10 @@ type WizardState = {
   dayUsageShare: number;
   heatingProfile: string;
   evDistance: number;
-  solarState: SystemMode;
-  batteryState: SystemMode;
-  heatPumpState: SystemMode;
-  evChargingState: SystemMode;
+  solarPresent: boolean;
+  batteryPresent: boolean;
+  heatPumpPresent: boolean;
+  evPresent: boolean;
   solarFreedom: SystemMode;
   batteryFreedom: SystemMode;
   heatPumpFreedom: SystemMode;
@@ -126,7 +128,7 @@ const heatingProfiles = ["Gas boiler", "Hybrid heat pump", "All-electric heat pu
 const budgetBands = ["No hard cap", "Below EUR 10k", "EUR 10k - EUR 20k", "EUR 20k - EUR 35k", "Above EUR 35k"];
 const systemModeLabels: Record<SystemMode, string> = { fixed: "Fixed", optimize: "Optimize", excluded: "Excluded" };
 
-const initialState: WizardState = {
+export const initialState: WizardState = {
   propertyType: "Detached",
   buildYear: "2000-2015",
   floorArea: "150",
@@ -136,10 +138,10 @@ const initialState: WizardState = {
   dayUsageShare: 46,
   heatingProfile: "Hybrid heat pump",
   evDistance: 12000,
-  solarState: "fixed",
-  batteryState: "excluded",
-  heatPumpState: "fixed",
-  evChargingState: "fixed",
+  solarPresent: true,
+  batteryPresent: false,
+  heatPumpPresent: true,
+  evPresent: true,
   solarFreedom: "fixed",
   batteryFreedom: "optimize",
   heatPumpFreedom: "optimize",
@@ -150,15 +152,39 @@ const initialState: WizardState = {
   exportPrice: 0.11,
 };
 
-export function OnboardingWizard({ onNext, onPrev }: OnboardingWizardProps) {
+export function OnboardingWizard({ onNext, onPrev, state, setState }: OnboardingWizardProps) {
   const [activeIndex, setActiveIndex] = useState(0);
-  const [state, setState] = useState<WizardState>(initialState);
 
   const activeStep = steps[activeIndex];
   const validation = useMemo(() => buildValidation(state), [state]);
   const readinessScore = useMemo(() => {
-    const filled = [state.floorArea, state.annualElectricity, state.objective, state.budgetBand].filter(Boolean).length;
-    return Math.min(100, 55 + filled * 10 - validation.blocking.length * 12 - validation.warnings.length * 3);
+    let score = 0;
+
+    // Required numeric inputs: the two fields the user must provide themselves
+    if (state.floorArea && Number(state.floorArea) >= 40) score += 30;
+    if (state.annualElectricity && Number(state.annualElectricity) >= 1000) score += 30;
+
+    // System configuration quality
+    const anyPresent = [state.solarPresent, state.batteryPresent, state.heatPumpPresent, state.evPresent].some(Boolean);
+    const anyOptimizable = [state.solarFreedom, state.batteryFreedom, state.heatPumpFreedom, state.evFreedom].some((f) => f === "optimize");
+    if (anyPresent) score += 10;
+    if (anyOptimizable) score += 15;
+
+    // Objective and budget context
+    if (state.objective) score += 10;
+    if (state.budgetBand) score += 5;
+
+    // Penalty per present=false + freedom=fixed contradiction
+    const contradictions = [
+      !state.solarPresent && state.solarFreedom === "fixed",
+      !state.batteryPresent && state.batteryFreedom === "fixed",
+      !state.heatPumpPresent && state.heatPumpFreedom === "fixed",
+      !state.evPresent && state.evFreedom === "fixed",
+    ].filter(Boolean).length;
+    score -= contradictions * 20;
+    score -= validation.warnings.length * 3;
+
+    return Math.max(0, Math.min(100, score));
   }, [state, validation]);
 
   const goNext = () => {
@@ -172,6 +198,11 @@ export function OnboardingWizard({ onNext, onPrev }: OnboardingWizardProps) {
     }
   };
 
+  const applyDemoPreset = () => {
+    setState(initialState);
+    setActiveIndex(0);
+  };
+
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
       <PremiumCard className="reveal" style={{ animationDelay: "0ms" }}>
@@ -181,10 +212,19 @@ export function OnboardingWizard({ onNext, onPrev }: OnboardingWizardProps) {
             <h3 className="mt-3 text-[28px] font-semibold tracking-[-0.03em] text-[#0F172A]">{activeStep.title}</h3>
             <p className="mt-3 text-[15px] leading-7 text-[#64748B]">{activeStep.description}</p>
           </div>
-          <div className="flex items-center gap-2 rounded-full border border-[rgba(148,163,184,0.18)] bg-[#F8FAFC] px-3 py-2 text-[11px] uppercase tracking-[0.08em] text-[#64748B]">
-            <span className="font-mono-num text-[#0F172A]">{activeIndex + 1}</span>
-            <span>of</span>
-            <span className="font-mono-num text-[#0F172A]">{steps.length}</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={applyDemoPreset}
+              className="inline-flex items-center rounded-full border border-[rgba(148,163,184,0.24)] bg-white px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#0F172A] transition-colors hover:bg-[#F8FAFC]"
+            >
+              Demo preset
+            </button>
+            <div className="flex items-center gap-2 rounded-full border border-[rgba(148,163,184,0.18)] bg-[#F8FAFC] px-3 py-2 text-[11px] uppercase tracking-[0.08em] text-[#64748B]">
+              <span className="font-mono-num text-[#0F172A]">{activeIndex + 1}</span>
+              <span>of</span>
+              <span className="font-mono-num text-[#0F172A]">{steps.length}</span>
+            </div>
           </div>
         </div>
 
@@ -291,7 +331,7 @@ function renderStep(
         <div className="grid gap-4 md:grid-cols-2">
           <SelectField label="Property type" value={state.propertyType} options={propertyTypes} onChange={(value) => setState((current) => ({ ...current, propertyType: value }))} />
           <SelectField label="Build year" value={state.buildYear} options={buildYears} onChange={(value) => setState((current) => ({ ...current, buildYear: value }))} />
-          <TextField label="Floor area" value={state.floorArea} suffix="m2" onChange={(value) => setState((current) => ({ ...current, floorArea: value.replace(/[^0-9]/g, "") }))} />
+          <TextField label="Floor area" value={state.floorArea} suffix="m2" placeholder="e.g. 150" onChange={(value) => setState((current) => ({ ...current, floorArea: value.replace(/[^0-9]/g, "") }))} />
           <SelectField label="Energy label" value={state.energyLabel} options={energyLabels} onChange={(value) => setState((current) => ({ ...current, energyLabel: value }))} />
           <SelectField label="Roof orientation" value={state.roofOrientation} options={roofOrientations} onChange={(value) => setState((current) => ({ ...current, roofOrientation: value }))} />
           <MetricHint title="Envelope assumption" value={`${state.energyLabel} / ${state.buildYear}`} note="Used as a proxy until richer envelope inputs are added." />
@@ -301,7 +341,7 @@ function renderStep(
       return (
         <div className="grid gap-6">
           <div className="grid gap-4 md:grid-cols-2">
-            <TextField label="Annual electricity consumption" value={state.annualElectricity} suffix="kWh" onChange={(value) => setState((current) => ({ ...current, annualElectricity: value.replace(/[^0-9]/g, "") }))} />
+            <TextField label="Annual electricity consumption" value={state.annualElectricity} suffix="kWh" placeholder="e.g. 4300" onChange={(value) => setState((current) => ({ ...current, annualElectricity: value.replace(/[^0-9]/g, "") }))} />
             <SelectField label="Heating profile" value={state.heatingProfile} options={heatingProfiles} onChange={(value) => setState((current) => ({ ...current, heatingProfile: value }))} />
           </div>
           <div className="grid gap-5 lg:grid-cols-2">
@@ -313,19 +353,19 @@ function renderStep(
     case "systems":
       return (
         <div className="grid gap-4 md:grid-cols-2">
-          <ModeField label="Solar PV present" value={state.solarState} onChange={(value) => setState((current) => ({ ...current, solarState: value }))} />
-          <ModeField label="Battery present" value={state.batteryState} onChange={(value) => setState((current) => ({ ...current, batteryState: value }))} />
-          <ModeField label="Heat pump present" value={state.heatPumpState} onChange={(value) => setState((current) => ({ ...current, heatPumpState: value }))} />
-          <ModeField label="EV charging present" value={state.evChargingState} onChange={(value) => setState((current) => ({ ...current, evChargingState: value }))} />
+          <PresenceField label="Solar PV" value={state.solarPresent} onChange={(v) => setState((c) => ({ ...c, solarPresent: v, solarFreedom: !v && c.solarFreedom === "fixed" ? "optimize" : c.solarFreedom }))} />
+          <PresenceField label="Battery storage" value={state.batteryPresent} onChange={(v) => setState((c) => ({ ...c, batteryPresent: v, batteryFreedom: !v && c.batteryFreedom === "fixed" ? "optimize" : c.batteryFreedom }))} />
+          <PresenceField label="Heat pump" value={state.heatPumpPresent} onChange={(v) => setState((c) => ({ ...c, heatPumpPresent: v, heatPumpFreedom: !v && c.heatPumpFreedom === "fixed" ? "optimize" : c.heatPumpFreedom }))} />
+          <PresenceField label="EV charging" value={state.evPresent} onChange={(v) => setState((c) => ({ ...c, evPresent: v, evFreedom: !v && c.evFreedom === "fixed" ? "optimize" : c.evFreedom }))} />
         </div>
       );
     case "freedom":
       return (
         <div className="grid gap-4 md:grid-cols-2">
-          <ModeField label="Solar freedom" value={state.solarFreedom} onChange={(value) => setState((current) => ({ ...current, solarFreedom: value }))} />
-          <ModeField label="Battery freedom" value={state.batteryFreedom} onChange={(value) => setState((current) => ({ ...current, batteryFreedom: value }))} />
-          <ModeField label="Heat pump freedom" value={state.heatPumpFreedom} onChange={(value) => setState((current) => ({ ...current, heatPumpFreedom: value }))} />
-          <ModeField label="EV charging freedom" value={state.evFreedom} onChange={(value) => setState((current) => ({ ...current, evFreedom: value }))} />
+          <ConstrainedModeField label="Solar" value={state.solarFreedom} isPresent={state.solarPresent} onChange={(v) => setState((c) => ({ ...c, solarFreedom: v }))} />
+          <ConstrainedModeField label="Battery" value={state.batteryFreedom} isPresent={state.batteryPresent} onChange={(v) => setState((c) => ({ ...c, batteryFreedom: v }))} />
+          <ConstrainedModeField label="Heat pump" value={state.heatPumpFreedom} isPresent={state.heatPumpPresent} onChange={(v) => setState((c) => ({ ...c, heatPumpFreedom: v }))} />
+          <ConstrainedModeField label="EV charging" value={state.evFreedom} isPresent={state.evPresent} onChange={(v) => setState((c) => ({ ...c, evFreedom: v }))} />
         </div>
       );
     case "goals":
@@ -386,6 +426,20 @@ function buildValidation(state: WizardState): ValidationState {
   if (!state.annualElectricity || Number(state.annualElectricity) < 1000) {
     blocking.push("Annual electricity consumption is incomplete for the energy profile.");
   }
+
+  // Absent + fixed is a contradiction: fixed means "keep exactly as-is" which requires the system to exist.
+  const systemPairs: Array<[boolean, SystemMode, string]> = [
+    [state.solarPresent, state.solarFreedom, "Solar PV"],
+    [state.batteryPresent, state.batteryFreedom, "Battery"],
+    [state.heatPumpPresent, state.heatPumpFreedom, "Heat pump"],
+    [state.evPresent, state.evFreedom, "EV charging"],
+  ];
+  for (const [present, freedom, name] of systemPairs) {
+    if (!present && freedom === "fixed") {
+      blocking.push(`${name} is marked Fixed but is not installed. Change freedom to Optimize or Excluded.`);
+    }
+  }
+
   if (state.solarFreedom === "excluded" && state.batteryFreedom === "excluded" && state.heatPumpFreedom === "excluded") {
     warnings.push("All major upgrade paths are excluded, so the optimizer has limited room to improve the system.");
   }
@@ -406,7 +460,7 @@ function SelectField({ label, value, options, onChange }: { label: string; value
   return (
     <label className="grid gap-2">
       <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-[#64748B]">{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)} className="h-12 rounded-2xl border border-[rgba(148,163,184,0.18)] bg-white px-4 text-[14px] text-[#0F172A] shadow-[0_10px_22px_-22px_rgba(15,23,42,0.28)] outline-none transition-all duration-[200ms] focus:border-[rgba(5,150,105,0.28)]">
+      <select value={value} onChange={(event) => onChange(event.target.value)} className="h-12 rounded-2xl border border-[rgba(148,163,184,0.22)] bg-[linear-gradient(180deg,#FFFFFF_0%,#F8FAFC_100%)] px-4 text-[14px] text-[#0F172A] shadow-[0_18px_28px_-26px_rgba(15,23,42,0.35)] outline-none transition-all duration-[220ms] focus:border-[rgba(5,150,105,0.34)] focus:shadow-[0_20px_28px_-24px_rgba(5,150,105,0.28)]">
         {options.map((option) => (
           <option key={option} value={option}>{option}</option>
         ))}
@@ -415,12 +469,12 @@ function SelectField({ label, value, options, onChange }: { label: string; value
   );
 }
 
-function TextField({ label, value, suffix, onChange }: { label: string; value: string; suffix?: string; onChange: (value: string) => void }) {
+function TextField({ label, value, suffix, placeholder, onChange }: { label: string; value: string; suffix?: string; placeholder?: string; onChange: (value: string) => void }) {
   return (
     <label className="grid gap-2">
       <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-[#64748B]">{label}</span>
       <div className="relative">
-        <input value={value} onChange={(event) => onChange(event.target.value)} className="h-12 w-full rounded-2xl border border-[rgba(148,163,184,0.18)] bg-white px-4 pr-16 text-[14px] text-[#0F172A] shadow-[0_10px_22px_-22px_rgba(15,23,42,0.28)] outline-none transition-all duration-[200ms] focus:border-[rgba(5,150,105,0.28)]" />
+        <input value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} className="h-12 w-full rounded-2xl border border-[rgba(148,163,184,0.22)] bg-[linear-gradient(180deg,#FFFFFF_0%,#F8FAFC_100%)] px-4 pr-16 text-[14px] text-[#0F172A] placeholder:text-[#94A3B8] shadow-[0_18px_28px_-26px_rgba(15,23,42,0.35)] outline-none transition-all duration-[220ms] focus:border-[rgba(5,150,105,0.34)] focus:shadow-[0_20px_28px_-24px_rgba(5,150,105,0.28)]" />
         {suffix && <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-[12px] text-[#94A3B8]">{suffix}</span>}
       </div>
     </label>
@@ -446,15 +500,37 @@ function SliderField({ label, value, min, max, step, unit, onChange }: { label: 
   );
 }
 
-function ModeField({ label, value, onChange }: { label: string; value: SystemMode; onChange: (value: SystemMode) => void }) {
+function PresenceField({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
   return (
-    <div className="rounded-2xl border border-[rgba(148,163,184,0.18)] bg-white p-4 shadow-[0_10px_22px_-22px_rgba(15,23,42,0.28)]">
+    <div className="rounded-2xl border border-[rgba(148,163,184,0.18)] bg-white p-4 shadow-[0_18px_30px_-28px_rgba(15,23,42,0.35)]">
       <p className="text-[12px] font-medium uppercase tracking-[0.06em] text-[#64748B]">{label}</p>
-      <div className="mt-4 grid grid-cols-3 gap-2">
-        {(["fixed", "optimize", "excluded"] as SystemMode[]).map((mode) => {
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        {([true, false] as const).map((v) => {
+          const active = value === v;
+          return (
+            <button key={String(v)} type="button" onClick={() => onChange(v)} className={["rounded-xl px-3 py-3 text-[12px] font-semibold uppercase tracking-[0.05em] transition-all duration-[200ms]", active ? "bg-[linear-gradient(180deg,#27272A_0%,#09090B_100%)] text-white shadow-[0_16px_26px_-20px_rgba(15,23,42,0.45)]" : "border border-[rgba(148,163,184,0.2)] bg-[#F8FAFC] text-[#64748B] hover:bg-white"].join(" ")}>
+              {v ? "Present" : "Not installed"}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ConstrainedModeField({ label, value, isPresent, onChange }: { label: string; value: SystemMode; isPresent: boolean; onChange: (value: SystemMode) => void }) {
+  const allowedModes: SystemMode[] = isPresent ? ["fixed", "optimize", "excluded"] : ["optimize", "excluded"];
+  return (
+    <div className="rounded-2xl border border-[rgba(148,163,184,0.18)] bg-white p-4 shadow-[0_18px_30px_-28px_rgba(15,23,42,0.35)]">
+      <p className="text-[12px] font-medium uppercase tracking-[0.06em] text-[#64748B]">{label}</p>
+      {!isPresent && (
+        <p className="mt-1 text-[11px] text-[#94A3B8]">Not installed — Fixed is unavailable.</p>
+      )}
+      <div className="mt-4 grid gap-2" style={{ gridTemplateColumns: `repeat(${allowedModes.length}, 1fr)` }}>
+        {allowedModes.map((mode) => {
           const active = value === mode;
           return (
-            <button key={mode} type="button" onClick={() => onChange(mode)} className={["rounded-xl px-3 py-3 text-[12px] font-semibold transition-all duration-[200ms]", active ? "bg-[linear-gradient(180deg,#3F3F46_0%,#18181B_100%)] text-white" : "border border-[rgba(148,163,184,0.18)] bg-[#F8FAFC] text-[#64748B]"].join(" ")}>
+            <button key={mode} type="button" onClick={() => onChange(mode)} className={["rounded-xl px-3 py-3 text-[12px] font-semibold uppercase tracking-[0.05em] transition-all duration-[200ms]", active ? "bg-[linear-gradient(180deg,#27272A_0%,#09090B_100%)] text-white shadow-[0_16px_26px_-20px_rgba(15,23,42,0.45)]" : "border border-[rgba(148,163,184,0.2)] bg-[#F8FAFC] text-[#64748B] hover:bg-white"].join(" ")}>
               {systemModeLabels[mode]}
             </button>
           );

@@ -24,6 +24,8 @@ export type AnalyzeRequest = {
   optimization: {
     objective: "financial" | "independence" | "balanced";
     preferred_contract: "fixed" | "variable" | "dynamic";
+    max_budget_eur: number;
+    min_self_sufficiency_ratio: number;
   };
   goal: "financial" | "independence" | "balanced";
 };
@@ -100,11 +102,12 @@ export type ExplainabilityResponse = {
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? `http://${window.location.hostname}:8000/api/v1`;
 
-export async function analyze(payload: AnalyzeRequest): Promise<AnalyzeResponse> {
+export async function analyze(payload: AnalyzeRequest, signal?: AbortSignal): Promise<AnalyzeResponse> {
   const response = await fetch(`${API_BASE}/analyze`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    signal,
   });
   if (!response.ok) {
     throw new Error(`Analyze request failed: ${response.status}`);

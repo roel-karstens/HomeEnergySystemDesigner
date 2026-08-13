@@ -14,17 +14,17 @@ type EliteButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
  */
 export function EliteButton({ children, variant = "primary", className = "", style, ...props }: EliteButtonProps) {
   const base =
-    "group relative inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-[13px] font-semibold " +
+    "group relative inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-[13px] font-semibold uppercase tracking-[0.06em] " +
     "transition-all duration-[200ms] [transition-timing-function:cubic-bezier(0.34,1.56,0.64,1)] " +
     "hover:-translate-y-0.5 active:scale-[0.98] " +
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 " +
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] focus-visible:ring-offset-2 " +
     "disabled:pointer-events-none disabled:opacity-50 ";
 
   if (variant === "subtle") {
     return (
       <button
         {...props}
-        className={`${base} border border-[rgba(148,163,184,0.3)] bg-white/80 text-[#0F172A] ${className}`}
+        className={`${base} border border-[rgba(148,163,184,0.3)] bg-white/90 text-[#0F172A] shadow-[0_12px_24px_-22px_rgba(15,23,42,0.28)] ${className}`}
         style={style}
       >
         <span className="relative">{children}</span>
@@ -36,14 +36,14 @@ export function EliteButton({ children, variant = "primary", className = "", sty
   return (
     <button
       {...props}
-      className={`${base} overflow-hidden border border-white/[0.08] text-white shadow-[0_1px_2px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.06)] ${className}`}
-      style={{ background: "linear-gradient(180deg, #3F3F46 0%, #18181B 100%)", ...style }}
+      className={`${base} overflow-hidden border border-white/[0.08] text-white shadow-[0_18px_34px_-22px_rgba(15,23,42,0.58),inset_0_1px_0_rgba(255,255,255,0.06)] ${className}`}
+      style={{ background: "linear-gradient(180deg, #27272A 0%, #09090B 100%)", ...style }}
     >
       {/* Emerald glow that appears on hover — radial, top-center */}
       <span
         aria-hidden
         className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-        style={{ background: "radial-gradient(120px circle at 50% -20px, rgba(16,185,129,0.18), transparent)" }}
+        style={{ background: "radial-gradient(140px circle at 50% -20px, rgba(16,185,129,0.22), transparent)" }}
       />
       <span className="relative">{children}</span>
       <ArrowRight
